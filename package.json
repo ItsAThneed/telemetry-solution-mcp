@@ -27,7 +27,9 @@
     "db:studio": "cd database && npx prisma studio",
     "setup:local": "./scripts/setup-local.sh",
     "deploy:api": "./scripts/deploy-api.sh",
-    "deploy:web": "./scripts/deploy-frontend.sh"
+    "deploy:web": "./scripts/deploy-frontend.sh",
+    "register-app": "node scripts/register-app.js",
+    "generate-sdk": "node scripts/generate-sdk.js"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"
