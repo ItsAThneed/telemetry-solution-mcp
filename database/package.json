@@ -1,0 +1,19 @@
+{
+  "name": "@telemetry-solution/database",
+  "version": "1.0.0",
+  "description": "Database schemas, migrations, and seed data for telemetry solution",
+  "scripts": {
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:reset": "prisma migrate reset",
+    "generate": "prisma generate",
+    "seed": "node seed.js",
+    "studio": "prisma studio",
+    "db:push": "prisma db push"
+  },
+  "dependencies": {
+    "prisma": "^5.0.0",
+    "@prisma/client": "^5.0.0",
+    "faker": "^6.6.6"
+  }
+}

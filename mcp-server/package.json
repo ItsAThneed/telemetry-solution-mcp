@@ -1,0 +1,22 @@
+{
+  "name": "@telemetry-solution/mcp-server",
+  "version": "1.0.0",
+  "description": "MCP Server for telemetry data access by LLMs",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0",
+    "@prisma/client": "^5.0.0",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "jest": "^29.6.1",
+    "@types/node": "^20.4.7"
+  }
+}

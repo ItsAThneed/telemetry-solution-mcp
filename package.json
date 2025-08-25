@@ -1,0 +1,45 @@
+{
+  "name": "telemetry-solution-mcp",
+  "version": "1.0.0",
+  "description": "A comprehensive telemetry solution with MCP server for LLM integration",
+  "private": true,
+  "workspaces": [
+    "api",
+    "web-app",
+    "mcp-server",
+    "database"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:db\" \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:db": "docker-compose up -d",
+    "dev:api": "cd api && npm run dev",
+    "dev:web": "cd web-app && npm run dev",
+    "dev:mcp": "cd mcp-server && npm run dev",
+    "build": "npm run build:api && npm run build:web",
+    "build:api": "cd api && npm run build",
+    "build:web": "cd web-app && npm run build",
+    "test": "npm run test:api && npm run test:web && npm run test:mcp",
+    "test:api": "cd api && npm run test",
+    "test:web": "cd web-app && npm run test",
+    "test:mcp": "cd mcp-server && npm run test",
+    "db:migrate": "cd database && npx prisma migrate dev",
+    "db:seed": "cd database && node seed.js",
+    "db:studio": "cd database && npx prisma studio",
+    "setup:local": "./scripts/setup-local.sh",
+    "deploy:api": "./scripts/deploy-api.sh",
+    "deploy:web": "./scripts/deploy-frontend.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0"
+  },
+  "keywords": [
+    "telemetry",
+    "analytics",
+    "mcp-server",
+    "postgresql",
+    "react",
+    "express"
+  ],
+  "author": "",
+  "license": "MIT"
+}
