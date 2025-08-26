@@ -18,6 +18,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
 
 // Import our custom modules
 import { PrismaService } from './services/prismaService.js';
@@ -26,8 +28,10 @@ import { AnalyticsService } from './services/analyticsService.js';
 import { Logger } from './utils/logger.js';
 import { ValidationService } from './utils/validation.js';
 
-// Load environment variables
-dotenv.config();
+// Load environment variables from root directory
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+dotenv.config({ path: resolve(__dirname, '../../.env') });
 
 /**
  * Main MCP Server class

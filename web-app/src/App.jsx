@@ -1,11 +1,13 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from './contexts/AuthContext';
+import { authService } from './services/authService';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoadingSpinner from './components/LoadingSpinner';
 import Layout from './components/Layout';
 import AuthPage from './pages/AuthPage';
 import AuthCallback from './pages/AuthCallback';
+import AuthDebug from './pages/AuthDebug';
+import PendingApproval from './pages/PendingApproval';
 
 // Lazy load pages for better performance
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -17,40 +19,70 @@ const SessionDetail = React.lazy(() => import('./pages/SessionDetail'));
 const ErrorsPage = React.lazy(() => import('./pages/ErrorsPage'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 
-// Protected Route wrapper
-const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth();
-  
-  if (loading) {
-    return <LoadingSpinner />;
-  }
-  
-  if (!isAuthenticated) {
-    return <Navigate to="/auth" replace />;
-  }
-  
-  return children;
-};
-
-// Public Route wrapper (redirects if authenticated)
-const PublicRoute = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth();
-  
-  if (loading) {
-    return <LoadingSpinner />;
-  }
-  
-  if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
-  }
-  
-  return children;
-};
-
 function App() {
-  const { loading } = useAuth();
+  console.log('🚦 App: Component mounting/rendering');
+  
+  // Direct auth state management (no Context)
+  const [authState, setAuthState] = useState({
+    session: null,
+    user: null,
+    isAuthenticated: false,
+    loading: true,
+    error: null
+  });
 
-  if (loading) {
+  useEffect(() => {
+    console.log('🚦 App: Setting up auth service');
+    
+    // Listen to auth state changes from service
+    const unsubscribe = authService.addListener((session, user, roleData) => {
+      console.log('🚦 App: Auth state changed from service', {
+        hasSession: !!session,
+        hasUser: !!user,
+        userId: user?.id || 'none',
+        email: user?.email || 'none',
+        roleData: roleData || 'none'
+      });
+      
+      // BLOCK 2: Handle role data in auth state
+      setAuthState({
+        session,
+        user,
+        roleData,
+        isAuthenticated: !!(session && user),
+        loading: false,
+        error: null
+      });
+      
+      // BLOCK 2: Log when role checking completes and we can proceed to dashboard
+      if (roleData) {
+        console.log('🎭 App: BLOCK 2 - Role check completed! User can proceed to dashboard');
+        console.log('🎭 App: BLOCK 2 - Role data:', roleData);
+      }
+    });
+
+    // Initialize auth service
+    authService.init().catch(err => {
+      console.error('🚦 App: Auth service init failed:', err);
+      setAuthState(prev => ({
+        ...prev,
+        loading: false,
+        error: err.message
+      }));
+    });
+
+    // Cleanup listener on unmount
+    return unsubscribe;
+  }, []);
+
+  console.log('🚦 App: Rendering with auth state', {
+    isAuthenticated: authState.isAuthenticated,
+    loading: authState.loading,
+    hasError: !!authState.error
+  });
+
+  if (authState.loading) {
+    console.log('🚦 App: Showing loading spinner');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <LoadingSpinner size="lg" />
@@ -58,33 +90,27 @@ function App() {
     );
   }
 
+  if (authState.error) {
+    console.log('🚦 App: Showing error state');
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <h1 className="text-xl font-bold text-red-600">Authentication Error</h1>
+          <p className="text-gray-600">{authState.error}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-gray-50">
-        <Routes>
-          {/* Public routes */}
-          <Route
-            path="/auth"
-            element={
-              <PublicRoute>
-                <AuthPage />
-              </PublicRoute>
-            }
-          />
-          <Route
-            path="/auth/callback"
-            element={
-              <PublicRoute>
-                <AuthCallback />
-              </PublicRoute>
-            }
-          />
-
-          {/* Protected routes with layout */}
-          <Route
-            path="/*"
-            element={
-              <ProtectedRoute>
+        {authState.isAuthenticated ? (
+          <Routes>
+            <Route path="/debug" element={<AuthDebug />} />
+            <Route
+              path="/*"
+              element={
                 <Layout>
                   <Suspense fallback={<LoadingSpinner />}>
                     <Routes>
@@ -110,16 +136,26 @@ function App() {
                       
                       {/* Default redirect */}
                       <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                      <Route path="/auth" element={<Navigate to="/dashboard" replace />} />
+                      <Route path="/auth/callback" element={<Navigate to="/dashboard" replace />} />
                       
                       {/* 404 fallback */}
                       <Route path="*" element={<Navigate to="/dashboard" replace />} />
                     </Routes>
                   </Suspense>
                 </Layout>
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
+              }
+            />
+          </Routes>
+        ) : (
+          <Routes>
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/auth/callback" element={<AuthCallback />} />
+            <Route path="/debug" element={<AuthDebug />} />
+            <Route path="/pending-approval" element={<PendingApproval />} />
+            <Route path="*" element={<Navigate to="/auth" replace />} />
+          </Routes>
+        )}
       </div>
     </ErrorBoundary>
   );

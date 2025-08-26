@@ -1,6 +1,68 @@
-import { useMemo } from 'react';
-import { useApi } from '../contexts/ApiContext';
+import { useMemo, useState, useEffect } from 'react';
+import { authService } from '../services/authService';
 import { useAsync } from './useAsync';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
+/**
+ * Helper function to make authenticated API calls using authService
+ */
+const makeApiCall = async (endpoint, options = {}) => {
+  const authState = authService.getState();
+  
+  // Ensure user is authenticated
+  if (!authState.isAuthenticated || !authState.session?.access_token) {
+    throw new Error('Authentication required. Please sign in to access this data.');
+  }
+
+  const url = `${API_BASE_URL}${endpoint}`;
+  
+  const defaultHeaders = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${authState.session.access_token}`,
+  };
+
+  // Add user context for audit trails and permissions
+  if (authState.user?.email) {
+    defaultHeaders['X-User-Email'] = authState.user.email;
+  }
+  
+  if (authState.user?.id) {
+    defaultHeaders['X-User-ID'] = authState.user.id;
+  }
+
+  const config = {
+    ...options,
+    headers: {
+      ...defaultHeaders,
+      ...options.headers,
+    },
+  };
+
+  try {
+    const response = await fetch(url, config);
+    
+    if (!response.ok) {
+      // Handle authentication errors specifically
+      if (response.status === 401) {
+        throw new Error('Session expired. Please sign in again.');
+      }
+      
+      if (response.status === 403) {
+        throw new Error('Access denied. You do not have permission to access this resource.');
+      }
+      
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error(`API call failed for ${endpoint}:`, error);
+    throw error;
+  }
+};
 
 /**
  * Custom hook for analytics data
@@ -8,22 +70,48 @@ import { useAsync } from './useAsync';
  * Automatically handles authentication state and provides appropriate error states
  */
 export const useAnalytics = (options = {}) => {
-  const { analytics, auth } = useApi();
   const { dateRange, refreshInterval } = options;
+  const [authState, setAuthState] = useState(authService.getState());
+
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
 
   // Check if API is ready for calls
-  const isApiReady = auth.isReady();
+  const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
+
+  // Analytics API methods
+  const getOverview = (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/analytics/overview${query ? `?${query}` : ''}`);
+  };
+
+  const getApps = (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/analytics/apps${query ? `?${query}` : ''}`);
+  };
 
   // Overview analytics
   const overview = useAsync(
-    () => isApiReady ? analytics.getOverview(dateRange) : Promise.reject(new Error('Authentication required')),
+    () => isApiReady ? getOverview(dateRange) : Promise.reject(new Error('Authentication required')),
     [dateRange, isApiReady],
     { immediate: isApiReady }
   );
 
   // Apps analytics
   const apps = useAsync(
-    () => isApiReady ? analytics.getApps(dateRange) : Promise.reject(new Error('Authentication required')),
+    () => isApiReady ? getApps(dateRange) : Promise.reject(new Error('Authentication required')),
     [dateRange, isApiReady],
     { immediate: isApiReady }
   );
@@ -45,19 +133,45 @@ export const useAnalytics = (options = {}) => {
  * Hook for app-specific analytics
  */
 export const useAppAnalytics = (appId, options = {}) => {
-  const { analytics, auth } = useApi();
   const { dateRange } = options;
+  const [authState, setAuthState] = useState(authService.getState());
 
-  const isApiReady = auth.isReady();
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
+
+  // Analytics API methods
+  const getAppSessions = (appId, params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/analytics/apps/${appId}/sessions${query ? `?${query}` : ''}`);
+  };
+
+  const getAppActions = (appId, params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/analytics/apps/${appId}/actions${query ? `?${query}` : ''}`);
+  };
 
   const sessions = useAsync(
-    () => (isApiReady && appId) ? analytics.getAppSessions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
+    () => (isApiReady && appId) ? getAppSessions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
     [appId, dateRange, isApiReady],
     { immediate: isApiReady && !!appId }
   );
 
   const actions = useAsync(
-    () => (isApiReady && appId) ? analytics.getAppActions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
+    () => (isApiReady && appId) ? getAppActions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
     [appId, dateRange, isApiReady],
     { immediate: isApiReady && !!appId }
   );
@@ -78,19 +192,42 @@ export const useAppAnalytics = (appId, options = {}) => {
  * Hook for identity analytics
  */
 export const useIdentityAnalytics = (identityId, options = {}) => {
-  const { analytics } = useApi();
   const { dateRange } = options;
+  const [authState, setAuthState] = useState(authService.getState());
+
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
+
+  // Analytics API method
+  const getIdentity = (identityId, params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/analytics/identities/${identityId}${query ? `?${query}` : ''}`);
+  };
 
   const identity = useAsync(
-    () => identityId ? analytics.getIdentity(identityId, dateRange) : null,
-    [identityId, dateRange],
-    { immediate: !!identityId }
+    () => (identityId && isApiReady) ? getIdentity(identityId, dateRange) : null,
+    [identityId, dateRange, isApiReady],
+    { immediate: !!(identityId && isApiReady) }
   );
 
   return {
     identity,
     refresh: () => {
-      if (identityId) {
+      if (identityId && isApiReady) {
         identity.execute();
       }
     },
@@ -101,12 +238,34 @@ export const useIdentityAnalytics = (identityId, options = {}) => {
  * Hook for session flow analytics
  */
 export const useSessionFlow = (sessionId) => {
-  const { analytics } = useApi();
+  const [authState, setAuthState] = useState(authService.getState());
+
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
+
+  // Analytics API method
+  const getActionFlow = (sessionId) => {
+    return makeApiCall(`/analytics/actions/flow/${sessionId}`);
+  };
 
   const flow = useAsync(
-    () => sessionId ? analytics.getActionFlow(sessionId) : null,
-    [sessionId],
-    { immediate: !!sessionId }
+    () => (sessionId && isApiReady) ? getActionFlow(sessionId) : null,
+    [sessionId, isApiReady],
+    { immediate: !!(sessionId && isApiReady) }
   );
 
   // Process flow data for visualization
@@ -144,7 +303,7 @@ export const useSessionFlow = (sessionId) => {
       data: processedFlow,
     },
     refresh: () => {
-      if (sessionId) {
+      if (sessionId && isApiReady) {
         flow.execute();
       }
     },

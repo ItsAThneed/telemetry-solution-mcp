@@ -1,23 +1,27 @@
 import React, { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import { authService } from '../services/authService';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const AuthPage = () => {
-  const { signInWithProvider, loading, error, clearError } = useAuth();
   const [signingIn, setSigningIn] = useState(null);
+  const [error, setError] = useState(null);
 
   const handleProviderSignIn = async (provider) => {
     try {
+      console.log(`🔐 AuthPage: Starting ${provider} sign-in`);
       setSigningIn(provider);
-      clearError();
-      await signInWithProvider(provider);
+      setError(null);
+      await authService.signInWithProvider(provider);
+      console.log(`🔐 AuthPage: ${provider} sign-in initiated successfully`);
     } catch (err) {
-      console.error(`Failed to sign in with ${provider}:`, err);
-      // Error is handled by AuthContext
+      console.error(`🔐 AuthPage: Failed to sign in with ${provider}:`, err);
+      setError(err.message || `Failed to sign in with ${provider}`);
     } finally {
       setSigningIn(null);
     }
   };
+
+  const clearError = () => setError(null);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 to-gray-100 py-12 px-4 sm:px-6 lg:px-8">
@@ -56,7 +60,7 @@ const AuthPage = () => {
               {/* Google Sign In */}
               <button
                 onClick={() => handleProviderSignIn('google')}
-                disabled={loading || signingIn}
+                disabled={signingIn}
                 className="w-full flex justify-center items-center px-4 py-3 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {signingIn === 'google' ? (
@@ -89,7 +93,7 @@ const AuthPage = () => {
               {/* GitHub Sign In */}
               <button
                 onClick={() => handleProviderSignIn('github')}
-                disabled={loading || signingIn}
+                disabled={signingIn}
                 className="w-full flex justify-center items-center px-4 py-3 border border-gray-800 rounded-md shadow-sm bg-gray-900 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {signingIn === 'github' ? (

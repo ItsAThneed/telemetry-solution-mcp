@@ -47,8 +47,13 @@ CREATE TABLE "sessions" (
     "id" UUID NOT NULL,
     "iau_id" UUID NOT NULL,
     "session_start" TIMESTAMP(3) NOT NULL,
-    "session_end" TIMESTAMP(3),
+    "session_end" TIMESTAMP(3) NOT NULL,
+    "last_activity" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "end_reason" VARCHAR(50),
     "app_version" VARCHAR(100),
+    "session_token" VARCHAR(128) NOT NULL,
+    "token_salt" VARCHAR(32) NOT NULL,
+    "identity_hash" VARCHAR(128) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "sessions_pkey" PRIMARY KEY ("id")

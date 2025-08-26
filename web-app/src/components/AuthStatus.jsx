@@ -1,21 +1,16 @@
-import { useAuth } from '../contexts/AuthContext';
-import { useApi } from '../contexts/ApiContext';
+import { useAuth } from '../contexts/AuthSimple';
 
 /**
  * AuthStatus component for debugging and showing current authentication state
  * Only visible in development mode or when debug is enabled
  */
 const AuthStatus = ({ showDebug = false }) => {
-  const { user, session, isAuthenticated, loading } = useAuth();
-  const { auth } = useApi();
+  const { user, session, isAuthenticated, loading, userRole, isAdmin } = useAuth();
 
   // Only show in development or when explicitly enabled
   const shouldShow = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_MODE === 'true' || showDebug;
   
   if (!shouldShow) return null;
-
-  const sessionInfo = auth.getSessionInfo();
-  const isExpiring = auth.isSessionExpiring();
 
   return (
     <div className="fixed bottom-4 right-4 bg-gray-900 text-white p-3 rounded-lg text-xs max-w-sm z-50 opacity-80">
@@ -30,24 +25,18 @@ const AuthStatus = ({ showDebug = false }) => {
           </span>
         </div>
         
-        {sessionInfo.user && (
+        {user && (
           <>
-            <div>User: {sessionInfo.user.name}</div>
-            <div>Email: {sessionInfo.user.email}</div>
-            <div>Provider: {sessionInfo.user.provider}</div>
+            <div>Email: {user.email}</div>
+            <div>Provider: {user.app_metadata?.provider}</div>
+            <div>Role: {userRole?.role || 'none'}</div>
+            <div>Admin: {isAdmin ? '✓' : '✗'}</div>
           </>
         )}
         
         {session && (
-          <>
-            <div>Token: {session.access_token ? '✓ Present' : '✗ Missing'}</div>
-            <div className={isExpiring ? 'text-yellow-300' : ''}>
-              Expires: {isExpiring ? '⚠️ Soon' : '✓ Valid'}
-            </div>
-          </>
+          <div>Token: {session.access_token ? '✓ Present' : '✗ Missing'}</div>
         )}
-        
-        <div>API Ready: {auth.isReady() ? '✓' : '✗'}</div>
       </div>
     </div>
   );
