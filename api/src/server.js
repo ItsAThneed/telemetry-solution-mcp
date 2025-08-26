@@ -23,6 +23,7 @@ const PORT = process.env.API_PORT || 3001;
 
 // Import middleware
 const { authMiddleware } = require('./middleware/auth');
+const { supabaseAuthMiddleware } = require('./middleware/supabaseAuth');
 const { errorHandler } = require('./middleware/errorHandler');
 const { requestLogger } = require('./middleware/requestLogger');
 
@@ -31,6 +32,7 @@ const sessionRoutes = require('./routes/sessions');
 const actionRoutes = require('./routes/actions');
 const errorRoutes = require('./routes/errors');
 const analyticsRoutes = require('./routes/analytics');
+const dashboardAnalyticsRoutes = require('./routes/dashboardAnalytics');
 
 /**
  * Security Middleware Configuration
@@ -104,7 +106,12 @@ app.get('/health', (req, res) => {
 });
 
 /**
- * API Routes (All require authentication)
+ * Dashboard Routes (Supabase authentication for UI)
+ */
+app.use('/api/v1/dashboard/analytics', supabaseAuthMiddleware, dashboardAnalyticsRoutes);
+
+/**
+ * API Routes (API key authentication for telemetry collection)
  */
 app.use('/api/v1', authMiddleware);
 app.use('/api/v1/sessions', sessionRoutes);

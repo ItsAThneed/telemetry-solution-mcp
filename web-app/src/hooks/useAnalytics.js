@@ -91,15 +91,15 @@ export const useAnalytics = (options = {}) => {
   // Check if API is ready for calls
   const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
 
-  // Analytics API methods
+  // Analytics API methods - using dashboard routes with Supabase auth
   const getOverview = (params = {}) => {
     const query = new URLSearchParams(params).toString();
-    return makeApiCall(`/analytics/overview${query ? `?${query}` : ''}`);
+    return makeApiCall(`/dashboard/analytics/overview${query ? `?${query}` : ''}`);
   };
 
   const getApps = (params = {}) => {
     const query = new URLSearchParams(params).toString();
-    return makeApiCall(`/analytics/apps${query ? `?${query}` : ''}`);
+    return makeApiCall(`/dashboard/analytics/apps${query ? `?${query}` : ''}`);
   };
 
   // Overview analytics
@@ -153,15 +153,15 @@ export const useAppAnalytics = (appId, options = {}) => {
 
   const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
 
-  // Analytics API methods
+  // Analytics API methods - using dashboard routes
   const getAppSessions = (appId, params = {}) => {
     const query = new URLSearchParams(params).toString();
-    return makeApiCall(`/analytics/apps/${appId}/sessions${query ? `?${query}` : ''}`);
+    return makeApiCall(`/dashboard/analytics/apps/${appId}/sessions${query ? `?${query}` : ''}`);
   };
 
   const getAppActions = (appId, params = {}) => {
     const query = new URLSearchParams(params).toString();
-    return makeApiCall(`/analytics/apps/${appId}/actions${query ? `?${query}` : ''}`);
+    return makeApiCall(`/dashboard/analytics/apps/${appId}/actions${query ? `?${query}` : ''}`);
   };
 
   const sessions = useAsync(
@@ -212,10 +212,10 @@ export const useIdentityAnalytics = (identityId, options = {}) => {
 
   const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
 
-  // Analytics API method
+  // Analytics API method - using dashboard routes
   const getIdentity = (identityId, params = {}) => {
     const query = new URLSearchParams(params).toString();
-    return makeApiCall(`/analytics/identities/${identityId}${query ? `?${query}` : ''}`);
+    return makeApiCall(`/dashboard/analytics/identities/${identityId}${query ? `?${query}` : ''}`);
   };
 
   const identity = useAsync(
@@ -257,9 +257,9 @@ export const useSessionFlow = (sessionId) => {
 
   const isApiReady = authState.isAuthenticated && !!authState.session?.access_token;
 
-  // Analytics API method
+  // Analytics API method - using dashboard routes
   const getActionFlow = (sessionId) => {
-    return makeApiCall(`/analytics/actions/flow/${sessionId}`);
+    return makeApiCall(`/dashboard/analytics/actions/flow/${sessionId}`);
   };
 
   const flow = useAsync(
