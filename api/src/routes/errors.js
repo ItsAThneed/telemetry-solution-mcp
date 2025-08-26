@@ -50,6 +50,8 @@ router.post('/application', validateApplicationError, asyncErrorHandler(async (r
   const {
     iau_id,
     session_id,
+    session_token,
+    identity,
     error_description,
     supporting_data
   } = validateTelemetryData(req.body);
@@ -59,28 +61,16 @@ router.post('/application', validateApplicationError, asyncErrorHandler(async (r
   // Step 1: Validate IAU combination exists
   await iauService.validateIAUExists(iau_id);
   
-  // Step 2: Validate session exists and belongs to the IAU
-  const session = await prisma.session.findUnique({
-    where: { id: session_id }
-  });
+  // Step 2: Validate session with security token and extend if valid (heartbeat system)  
+  const sessionValidation = await sessionService.validateAndExtendSession(session_id, iau_id, session_token, identity);
   
-  if (!session) {
-    return res.status(404).json({
-      success: false,
-      error: 'Session not found',
-      code: 'SESSION_NOT_FOUND',
-      session_id
-    });
-  }
-  
-  if (session.iauId !== iau_id) {
+  if (!sessionValidation.valid) {
     return res.status(400).json({
       success: false,
-      error: 'Session does not belong to specified IAU combination',
-      code: 'SESSION_IAU_MISMATCH',
+      error: sessionValidation.error.message,
+      code: sessionValidation.error.code,
       session_id,
-      session_iau_id: session.iauId,
-      provided_iau_id: iau_id
+      security_failure: sessionValidation.error.security_failure || false
     });
   }
   
@@ -131,6 +121,8 @@ router.post('/user-feedback', validateUserFeedbackRules, asyncErrorHandler(async
   const {
     iau_id,
     session_id,
+    session_token,
+    identity,
     category,
     description
   } = validateTelemetryData(req.body);
@@ -140,28 +132,16 @@ router.post('/user-feedback', validateUserFeedbackRules, asyncErrorHandler(async
   // Step 1: Validate IAU combination exists
   await iauService.validateIAUExists(iau_id);
   
-  // Step 2: Validate session exists and belongs to the IAU
-  const session = await prisma.session.findUnique({
-    where: { id: session_id }
-  });
+  // Step 2: Validate session with security token and extend if valid (heartbeat system)  
+  const sessionValidation = await sessionService.validateAndExtendSession(session_id, iau_id, session_token, identity);
   
-  if (!session) {
-    return res.status(404).json({
-      success: false,
-      error: 'Session not found',
-      code: 'SESSION_NOT_FOUND',
-      session_id
-    });
-  }
-  
-  if (session.iauId !== iau_id) {
+  if (!sessionValidation.valid) {
     return res.status(400).json({
       success: false,
-      error: 'Session does not belong to specified IAU combination',
-      code: 'SESSION_IAU_MISMATCH',
+      error: sessionValidation.error.message,
+      code: sessionValidation.error.code,
       session_id,
-      session_iau_id: session.iauId,
-      provided_iau_id: iau_id
+      security_failure: sessionValidation.error.security_failure || false
     });
   }
   

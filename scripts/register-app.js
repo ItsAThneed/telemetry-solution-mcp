@@ -361,12 +361,39 @@ telemetry.start_session('device-123', '1.0.0')
 telemetry.log_action('User Action', 'Login Attempt')
 \`\`\`
 
-## Security Notes
+## 🔒 Enhanced Security Features
 
-1. **API Key Security**: Store the API key in environment variables, never in code
-2. **HTTPS**: Always use HTTPS in production
-3. **Rate Limiting**: Be aware of 1000 requests/hour limit
-4. **Error Handling**: Implement proper error handling for failed requests
+**NEW**: The telemetry system now includes advanced security features to prevent unauthorized access:
+
+- **Session Tokens**: Each session gets a cryptographic token bound to device identity
+- **Replay Attack Prevention**: Sessions cannot be transferred between devices
+- **Automatic Token Renewal**: SDKs handle expired sessions transparently
+
+### Recommended: Use Generated SDKs
+
+For the best security and developer experience, generate official SDKs:
+
+\`\`\`bash
+# Generate SDKs with enhanced security features
+node scripts/generate-sdk.js "${appName}" "${apiKey.substring(0, 16)}..."
+
+# This creates JavaScript and Python SDKs with:
+# - Automatic session token handling
+# - Device identity binding  
+# - Transparent error recovery
+# - Enhanced security validation
+\`\`\`
+
+### Manual Integration Security Notes
+
+If integrating manually (not recommended for production):
+
+1. **Include Session Tokens**: All telemetry requests should include \`session_token\` and \`identity\` fields
+2. **Handle Session Expiry**: Implement logic to handle \`SESSION_EXPIRED\` responses
+3. **Device Identity Consistency**: Use the same identity string throughout the session
+4. **API Key Security**: Store the API key in environment variables, never in code
+5. **HTTPS**: Always use HTTPS in production
+6. **Rate Limiting**: Be aware of 1000 requests/hour limit
 
 ## Support
 

@@ -57,19 +57,21 @@ router.post('/start', validateSessionStart, asyncErrorHandler(async (req, res) =
     user_id
   );
   
-  // Step 2: Create new session with 1-hour timeout
+  // Step 2: Create new session with 1-hour timeout and security tokens
   const session = await sessionService.createSession(
     iauResult.iauCombination.id,
+    identity,
     app_version
   );
   
   console.log(`✅ Session started: ${session.id} for IAU: ${iauResult.iauCombination.id}`);
   
-  // Step 3: Return session information
+  // Step 3: Return session information with security token
   res.status(201).json({
     success: true,
     data: {
       session_id: session.id,
+      session_token: session.session_token, // Security token for subsequent requests
       iau_id: iauResult.iauCombination.id,
       created: session.sessionStart,
       expires: session.sessionEnd,

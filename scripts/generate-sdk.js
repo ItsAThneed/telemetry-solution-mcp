@@ -14,8 +14,36 @@ async function generateJavaScriptSDK(appName, apiKey) {
   const sdk = `/**
  * ${appName} Telemetry SDK
  * 
- * Official JavaScript/TypeScript SDK for telemetry logging
+ * Official JavaScript/TypeScript SDK for telemetry logging with enhanced security
  * Auto-generated on ${new Date().toISOString()}
+ * 
+ * Features:
+ * - Automatic session token management for security
+ * - Device identity binding to prevent replay attacks  
+ * - Automatic session renewal on expiry
+ * - Seamless error handling and retry logic
+ * 
+ * Basic Usage:
+ * 
+ * const telemetry = new TelemetrySDK({
+ *   apiUrl: 'https://your-telemetry-server.com/api/v1',
+ *   apiKey: 'your-api-key',
+ *   appName: 'MyApp',
+ *   appVersion: '1.0.0'
+ * });
+ * 
+ * // Start session (gets device identity and session token automatically)
+ * await telemetry.startSession('user123');
+ * 
+ * // Log actions (tokens handled automatically)
+ * await telemetry.logAction('Button Press', { subcategory: 'Login' });
+ * await telemetry.logAction('Page View', { dataValue: '/dashboard' });
+ * 
+ * // Session tokens are automatically renewed if expired
+ * await telemetry.logError('Connection failed', 'Network timeout');
+ * 
+ * // End session when done
+ * await telemetry.endSession();
  */
 
 class TelemetrySDK {
@@ -26,6 +54,7 @@ class TelemetrySDK {
     this.appVersion = options.appVersion || '1.0.0';
     
     this.sessionId = null;
+    this.sessionToken = null;
     this.iauId = null;
     this.identity = null;
     
@@ -94,8 +123,10 @@ class TelemetrySDK {
       
       if (response.success) {
         this.sessionId = response.data.session_id;
+        this.sessionToken = response.data.session_token;
         this.iauId = response.data.iau_id;
         console.log('📊 Telemetry session started:', this.sessionId);
+        console.log('🔒 Session security token received');
         return response.data;
       } else {
         console.error('❌ Failed to start telemetry session:', response.error);
@@ -108,102 +139,63 @@ class TelemetrySDK {
   }
   
   /**
-   * Log an action
+   * Log an action with automatic session renewal
    */
   async logAction(category, options = {}) {
-    if (!this.sessionId || !this.iauId) {
+    if (!this.sessionId || !this.iauId || !this.identity) {
       console.warn('⚠️  Telemetry session not started - call startSession() first');
       return null;
     }
     
-    try {
-      const response = await this._makeRequest('/actions', {
-        method: 'POST',
-        body: JSON.stringify({
-          iau_id: this.iauId,
-          session_id: this.sessionId,
-          category: category,
-          subcategory: options.subcategory || null,
-          data_type: options.dataType || 'text',
-          data_value: options.dataValue || null,
-          data_description: options.description || null
-        })
-      });
-      
-      if (response.success) {
-        return response.data;
-      } else {
-        console.error('❌ Failed to log action:', response.error);
-        return null;
-      }
-    } catch (error) {
-      console.error('❌ Action logging error:', error);
-      return null;
-    }
+    return await this._makeSecureRequest('/actions', {
+      iau_id: this.iauId,
+      session_id: this.sessionId,
+      session_token: this.sessionToken,
+      identity: this.identity,
+      category: category,
+      subcategory: options.subcategory || null,
+      data_type: options.dataType || 'text',
+      data_value: options.dataValue || null,
+      data_description: options.description || null
+    });
   }
   
   /**
-   * Log application error
+   * Log application error with automatic session renewal
    */
   async logError(errorDescription, supportingData = null) {
-    if (!this.sessionId || !this.iauId) {
+    if (!this.sessionId || !this.iauId || !this.identity) {
       console.warn('⚠️  Telemetry session not started');
       return null;
     }
     
-    try {
-      const response = await this._makeRequest('/errors/application', {
-        method: 'POST',
-        body: JSON.stringify({
-          iau_id: this.iauId,
-          session_id: this.sessionId,
-          error_description: errorDescription,
-          supporting_data: supportingData
-        })
-      });
-      
-      if (response.success) {
-        return response.data;
-      } else {
-        console.error('❌ Failed to log error:', response.error);
-        return null;
-      }
-    } catch (error) {
-      console.error('❌ Error logging failed:', error);
-      return null;
-    }
+    return await this._makeSecureRequest('/errors/application', {
+      iau_id: this.iauId,
+      session_id: this.sessionId,
+      session_token: this.sessionToken,
+      identity: this.identity,
+      error_description: errorDescription,
+      supporting_data: supportingData
+    });
   }
   
   /**
-   * Log user feedback
+   * Log user feedback with automatic session renewal
    */
   async logFeedback(category, description) {
-    if (!this.sessionId || !this.iauId) {
+    if (!this.sessionId || !this.iauId || !this.identity) {
       console.warn('⚠️  Telemetry session not started');
       return null;
     }
     
-    try {
-      const response = await this._makeRequest('/errors/user-feedback', {
-        method: 'POST',
-        body: JSON.stringify({
-          iau_id: this.iauId,
-          session_id: this.sessionId,
-          category: category, // 'Feedback' or 'Error'
-          description: description
-        })
-      });
-      
-      if (response.success) {
-        return response.data;
-      } else {
-        console.error('❌ Failed to log feedback:', response.error);
-        return null;
-      }
-    } catch (error) {
-      console.error('❌ Feedback logging error:', error);
-      return null;
-    }
+    return await this._makeSecureRequest('/errors/user-feedback', {
+      iau_id: this.iauId,
+      session_id: this.sessionId,
+      session_token: this.sessionToken,
+      identity: this.identity,
+      category: category, // 'Feedback' or 'Error'
+      description: description
+    });
   }
   
   /**
@@ -225,6 +217,7 @@ class TelemetrySDK {
       if (response.success) {
         console.log('📊 Telemetry session ended');
         this.sessionId = null;
+        this.sessionToken = null;
         this.iauId = null;
         return response.data;
       } else {
@@ -269,6 +262,76 @@ class TelemetrySDK {
     }
   }
   
+  /**
+   * Make secure request with session token validation and auto-retry
+   * @private
+   */
+  async _makeSecureRequest(endpoint, data, retryCount = 0) {
+    const MAX_RETRIES = 1;
+    
+    try {
+      const response = await this._makeRequest(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+      
+      if (response.success) {
+        return response.data;
+      }
+      
+      // Handle session security errors with automatic renewal
+      if (response.code === 'SESSION_EXPIRED' || 
+          response.code === 'SESSION_EXPIRED_NEW_CREATED' ||
+          response.code === 'INVALID_SESSION_TOKEN' ||
+          response.code === 'IDENTITY_MISMATCH' ||
+          response.code === 'SESSION_MISSING_SECURITY_DATA') {
+        
+        console.warn(\`🔒 Session security issue: \${response.code}\`);
+        
+        if (retryCount < MAX_RETRIES) {
+          // Try to handle new session response
+          if (response.code === 'SESSION_EXPIRED_NEW_CREATED') {
+            console.log('🔄 Using provided replacement session');
+            this.sessionId = response.new_session_id;
+            this.sessionToken = response.new_session_token;
+            
+            // Update the data with new session info
+            data.session_id = this.sessionId;
+            data.session_token = this.sessionToken;
+            
+            // Retry the request
+            return await this._makeSecureRequest(endpoint, data, retryCount + 1);
+          } else {
+            // Create entirely new session
+            console.log('🔄 Creating new session due to security issue');
+            const newSession = await this.startSession();
+            
+            if (newSession) {
+              // Update the data with new session info
+              data.session_id = this.sessionId;
+              data.session_token = this.sessionToken;
+              data.iau_id = this.iauId;
+              
+              // Retry the request
+              return await this._makeSecureRequest(endpoint, data, retryCount + 1);
+            }
+          }
+        }
+        
+        console.error('❌ Session renewal failed, cannot proceed');
+        return null;
+      }
+      
+      // Other errors
+      console.error(\`❌ Request failed: \${response.error}\`);
+      return null;
+      
+    } catch (error) {
+      console.error(\`❌ Secure request error: \${error}\`);
+      return null;
+    }
+  }
+
   /**
    * Make HTTP request with proper headers
    * @private
@@ -356,8 +419,42 @@ async function generatePythonSDK(appName, apiKey) {
   return `"""
 ${appName} Telemetry SDK for Python
 
-Official Python SDK for telemetry logging
+Official Python SDK for telemetry logging with enhanced security
 Auto-generated on ${new Date().toISOString()}
+
+Features:
+- Automatic session token management for security
+- Device identity binding to prevent replay attacks  
+- Automatic session renewal on expiry
+- Context manager support for easy session handling
+
+Basic Usage:
+
+# Simple usage
+telemetry = TelemetrySDK(
+    api_url='https://your-telemetry-server.com/api/v1',
+    api_key='your-api-key',
+    app_name='MyApp',
+    app_version='1.0.0'
+)
+
+# Start session (gets device identity and session token automatically)
+telemetry.start_session('user123')
+
+# Log actions (tokens handled automatically)  
+telemetry.log_action('Button Press', subcategory='Login')
+telemetry.log_action('Page View', data_value='/dashboard')
+
+# Session tokens are automatically renewed if expired
+telemetry.log_error('Connection failed', 'Network timeout')
+
+telemetry.end_session()
+
+# Context manager usage (recommended)
+with TelemetrySession(user_id="user123") as telemetry:
+    telemetry.log_action("Page View", "Dashboard")
+    telemetry.log_action("Button Click", "Export Data")
+    # Session automatically ended, errors logged if exceptions occur
 """
 
 import json
@@ -378,6 +475,7 @@ class TelemetrySDK:
         self.app_version = app_version
         
         self.session_id: Optional[str] = None
+        self.session_token: Optional[str] = None
         self.iau_id: Optional[str] = None
         self.identity: Optional[str] = None
     
@@ -400,6 +498,61 @@ class TelemetrySDK:
         
         return self.identity
     
+    def _make_secure_request(self, endpoint: str, data: Dict[str, Any], retry_count: int = 0) -> Optional[Dict[str, Any]]:
+        """Make secure request with session token validation and auto-retry"""
+        MAX_RETRIES = 1
+        
+        try:
+            response = self._make_request(endpoint, 'POST', data)
+            
+            if response.get('success'):
+                return response['data']
+            
+            # Handle session security errors with automatic renewal
+            if response.get('code') in ['SESSION_EXPIRED', 'SESSION_EXPIRED_NEW_CREATED', 
+                                       'INVALID_SESSION_TOKEN', 'IDENTITY_MISMATCH', 
+                                       'SESSION_MISSING_SECURITY_DATA']:
+                
+                print(f"🔒 Session security issue: {response.get('code')}")
+                
+                if retry_count < MAX_RETRIES:
+                    # Try to handle new session response
+                    if response.get('code') == 'SESSION_EXPIRED_NEW_CREATED':
+                        print('🔄 Using provided replacement session')
+                        self.session_id = response.get('new_session_id')
+                        self.session_token = response.get('new_session_token')
+                        
+                        # Update the data with new session info
+                        data['session_id'] = self.session_id
+                        data['session_token'] = self.session_token
+                        
+                        # Retry the request
+                        return self._make_secure_request(endpoint, data, retry_count + 1)
+                    else:
+                        # Create entirely new session
+                        print('🔄 Creating new session due to security issue')
+                        new_session = self.start_session()
+                        
+                        if new_session:
+                            # Update the data with new session info
+                            data['session_id'] = self.session_id
+                            data['session_token'] = self.session_token
+                            data['iau_id'] = self.iau_id
+                            
+                            # Retry the request
+                            return self._make_secure_request(endpoint, data, retry_count + 1)
+                
+                print('❌ Session renewal failed, cannot proceed')
+                return None
+            
+            # Other errors
+            print(f"❌ Request failed: {response.get('error')}")
+            return None
+            
+        except Exception as e:
+            print(f"❌ Secure request error: {e}")
+            return None
+
     def _make_request(self, endpoint: str, method: str = 'GET', 
                       data: Optional[Dict] = None) -> Dict[str, Any]:
         """Make HTTP request with proper headers"""
@@ -438,8 +591,10 @@ class TelemetrySDK:
             
             if response.get('success'):
                 self.session_id = response['data']['session_id']
+                self.session_token = response['data']['session_token']
                 self.iau_id = response['data']['iau_id']
                 print(f"📊 Telemetry session started: {self.session_id}")
+                print("🔒 Session security token received")
                 return response['data']
             else:
                 print(f"❌ Failed to start telemetry session: {response.get('error')}")
@@ -452,80 +607,53 @@ class TelemetrySDK:
     def log_action(self, category: str, subcategory: Optional[str] = None,
                    data_type: str = 'text', data_value: Optional[str] = None,
                    description: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Log an action"""
-        if not self.session_id or not self.iau_id:
+        """Log an action with automatic session renewal"""
+        if not self.session_id or not self.iau_id or not self.identity:
             print("⚠️  Telemetry session not started - call start_session() first")
             return None
         
-        try:
-            response = self._make_request('/actions', 'POST', {
-                'iau_id': self.iau_id,
-                'session_id': self.session_id,
-                'category': category,
-                'subcategory': subcategory,
-                'data_type': data_type,
-                'data_value': data_value,
-                'data_description': description
-            })
-            
-            if response.get('success'):
-                return response['data']
-            else:
-                print(f"❌ Failed to log action: {response.get('error')}")
-                return None
-                
-        except Exception as e:
-            print(f"❌ Action logging error: {e}")
-            return None
+        return self._make_secure_request('/actions', {
+            'iau_id': self.iau_id,
+            'session_id': self.session_id,
+            'session_token': self.session_token,
+            'identity': self.identity,
+            'category': category,
+            'subcategory': subcategory,
+            'data_type': data_type,
+            'data_value': data_value,
+            'data_description': description
+        })
     
     def log_error(self, error_description: str, 
                   supporting_data: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Log application error"""
-        if not self.session_id or not self.iau_id:
+        """Log application error with automatic session renewal"""
+        if not self.session_id or not self.iau_id or not self.identity:
             print("⚠️  Telemetry session not started")
             return None
         
-        try:
-            response = self._make_request('/errors/application', 'POST', {
-                'iau_id': self.iau_id,
-                'session_id': self.session_id,
-                'error_description': error_description,
-                'supporting_data': supporting_data
-            })
-            
-            if response.get('success'):
-                return response['data']
-            else:
-                print(f"❌ Failed to log error: {response.get('error')}")
-                return None
-                
-        except Exception as e:
-            print(f"❌ Error logging failed: {e}")
-            return None
+        return self._make_secure_request('/errors/application', {
+            'iau_id': self.iau_id,
+            'session_id': self.session_id,
+            'session_token': self.session_token,
+            'identity': self.identity,
+            'error_description': error_description,
+            'supporting_data': supporting_data
+        })
     
     def log_feedback(self, category: str, description: str) -> Optional[Dict[str, Any]]:
-        """Log user feedback"""
-        if not self.session_id or not self.iau_id:
+        """Log user feedback with automatic session renewal"""
+        if not self.session_id or not self.iau_id or not self.identity:
             print("⚠️  Telemetry session not started")
             return None
         
-        try:
-            response = self._make_request('/errors/user-feedback', 'POST', {
-                'iau_id': self.iau_id,
-                'session_id': self.session_id,
-                'category': category,  # 'Feedback' or 'Error'
-                'description': description
-            })
-            
-            if response.get('success'):
-                return response['data']
-            else:
-                print(f"❌ Failed to log feedback: {response.get('error')}")
-                return None
-                
-        except Exception as e:
-            print(f"❌ Feedback logging error: {e}")
-            return None
+        return self._make_secure_request('/errors/user-feedback', {
+            'iau_id': self.iau_id,
+            'session_id': self.session_id,
+            'session_token': self.session_token,
+            'identity': self.identity,
+            'category': category,  # 'Feedback' or 'Error'
+            'description': description
+        })
     
     def end_session(self) -> Optional[Dict[str, Any]]:
         """End telemetry session"""
@@ -540,6 +668,7 @@ class TelemetrySDK:
             if response.get('success'):
                 print("📊 Telemetry session ended")
                 self.session_id = None
+                self.session_token = None
                 self.iau_id = None
                 return response['data']
             else:
@@ -664,12 +793,138 @@ setup(
   
   await fs.writeFile(path.join(sdkDir, 'setup.py'), setupPy);
   
+  // Generate README with security information
+  const readme = `# ${appName} Telemetry SDK
+
+Official SDKs for integrating with the ${appName} telemetry system.
+
+## 🔒 Enhanced Security Features
+
+These SDKs include advanced security features to prevent unauthorized telemetry injection:
+
+- **Session Token Authentication**: Each session gets a cryptographic token bound to the device identity
+- **Automatic Session Renewal**: Expired sessions are automatically renewed without data loss
+- **Device Identity Binding**: Sessions are tied to specific devices to prevent replay attacks
+- **Seamless Error Handling**: All security operations happen transparently to your application
+
+## Installation
+
+### JavaScript/Node.js
+\`\`\`bash
+npm install .
+# or
+yarn install
+\`\`\`
+
+### Python
+\`\`\`bash
+pip install .
+# or
+python setup.py install
+\`\`\`
+
+## Quick Start
+
+### JavaScript
+\`\`\`javascript
+const TelemetrySDK = require('./telemetry-sdk');
+
+const telemetry = new TelemetrySDK({
+  apiUrl: 'https://your-server.com/api/v1',
+  apiKey: '${apiKey}',
+  appName: '${appName}',
+  appVersion: '1.0.0'
+});
+
+// Start session - device identity and tokens handled automatically
+await telemetry.startSession('user123');
+
+// Log telemetry - automatic token validation and renewal
+await telemetry.logAction('Button Press', { subcategory: 'Login' });
+await telemetry.logError('Connection timeout', 'Network details...');
+
+// End session
+await telemetry.endSession();
+\`\`\`
+
+### Python
+\`\`\`python
+from telemetry_sdk import TelemetrySDK, TelemetrySession
+
+# Basic usage
+telemetry = TelemetrySDK(
+    api_url='https://your-server.com/api/v1',
+    api_key='${apiKey}',
+    app_name='${appName}',
+    app_version='1.0.0'
+)
+
+telemetry.start_session('user123')
+telemetry.log_action('Button Press', subcategory='Login')
+telemetry.end_session()
+
+# Context manager (recommended - automatic cleanup)
+with TelemetrySession(user_id="user123") as telemetry:
+    telemetry.log_action("Page View", "Dashboard")
+    # Session automatically ended, exceptions logged
+\`\`\`
+
+## Security Model
+
+### How Session Tokens Work
+1. **Session Creation**: Device identity is fingerprinted and a secure HMAC token is generated
+2. **Request Validation**: Every telemetry request includes the session token and identity
+3. **Automatic Renewal**: If a token expires, the SDK automatically creates a new session
+4. **Replay Protection**: Tokens cannot be transferred between devices or replayed
+
+### Error Handling
+The SDKs automatically handle:
+- \`SESSION_EXPIRED\` - Creates new session transparently
+- \`INVALID_SESSION_TOKEN\` - Regenerates tokens
+- \`IDENTITY_MISMATCH\` - Prevents cross-device session theft
+
+## API Key Security
+
+⚠️ **Important**: Keep your API key secure!
+
+- Store in environment variables: \`TELEMETRY_API_KEY\`
+- Never commit API keys to version control
+- Use different keys for different environments
+- Rotate keys regularly
+
+## Troubleshooting
+
+### Common Issues
+
+**"Telemetry session not started"**
+- Call \`startSession()\` before logging telemetry
+- Check that your API key is valid
+
+**"Failed to start telemetry session"**
+- Verify API URL is correct and accessible
+- Check API key permissions
+- Ensure network connectivity
+
+**Security-related errors**
+- The SDK handles these automatically
+- Check console logs for session renewal messages
+- Ensure device identity remains consistent
+
+## Support
+
+Generated on: ${new Date().toISOString()}
+API Key: ${apiKey.substring(0, 8)}...
+`;
+  
+  await fs.writeFile(path.join(sdkDir, 'README.md'), readme);
+  
   console.log(`✅ SDKs generated in ${sdkDir}`);
   console.log('📁 Files created:');
   console.log('   - telemetry-sdk.js (JavaScript/Node.js)');
   console.log('   - telemetry_sdk.py (Python)');
   console.log('   - package.json (JavaScript package)');
   console.log('   - setup.py (Python package)');
+  console.log('   - README.md (Documentation & security info)');
 }
 
 if (require.main === module) {

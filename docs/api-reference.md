@@ -36,6 +36,11 @@ Common error codes:
 - `VALIDATION_ERROR` - Request validation failed
 - `IAU_NOT_FOUND` - IAU combination not found
 - `SESSION_NOT_FOUND` - Session not found
+- `SESSION_EXPIRED` - Session has expired due to timeout
+- `SESSION_IAU_MISMATCH` - Session does not belong to specified IAU combination
+- `SESSION_MISSING_SECURITY_DATA` - Session created before security tokens (legacy session)
+- `IDENTITY_MISMATCH` - Request identity doesn't match session identity (security violation)
+- `INVALID_SESSION_TOKEN` - Session token validation failed (security violation)
 
 ---
 
@@ -64,6 +69,21 @@ Returns server health status. No authentication required.
 
 Sessions track app usage periods and implement the IAU (Identity-App-User) business logic.
 
+### Session Timeout & Heartbeat System
+
+**Important**: Sessions automatically expire after **1 hour of inactivity**. When any telemetry endpoint (actions, errors) is called with a valid session, the session timeout is automatically extended by 1 hour (heartbeat).
+
+**Session States:**
+- **Active**: Session is within the 1-hour timeout window
+- **Expired**: Session has passed its timeout and is automatically closed
+- **Explicitly Closed**: Session was manually ended via `/sessions/end`
+
+**Automatic Session Management:**
+- All telemetry endpoints validate sessions before processing
+- Expired sessions are automatically closed with `end_reason: "ACTIVITY_TIMEOUT"`
+- Clients can handle expired sessions by creating new sessions
+- Session health metrics are available for monitoring
+
 ### POST /api/v1/sessions/start
 
 Starts a new telemetry session. Implements complex IAU business logic for user association.
@@ -90,8 +110,10 @@ Starts a new telemetry session. Implements complex IAU business logic for user a
   "success": true,
   "data": {
     "session_id": "uuid",
-    "iau_id": "uuid",
+    "session_token": "hex-string-64-chars",
+    "iau_id": "uuid", 
     "created": "2025-01-01T00:00:00.000Z",
+    "expires": "2025-01-01T01:00:00.000Z",
     "app_version": "1.2.3",
     "identity_id": "uuid",
     "app_id": "uuid",
@@ -99,6 +121,12 @@ Starts a new telemetry session. Implements complex IAU business logic for user a
   }
 }
 ```
+
+**Security Token:**
+- `session_token` is a cryptographic HMAC-SHA256 token that binds the session to the device identity
+- **CRITICAL**: Store this token securely - it must be provided with all subsequent telemetry requests
+- Token prevents session replay attacks and ensures requests come from the original device
+- Each session gets a unique token that cannot be transferred between devices
 
 **IAU Business Logic:**
 - Creates new Identity, App, User records as needed
@@ -127,7 +155,8 @@ Ends an active session by recording the end timestamp.
     "ended": "2025-01-01T00:10:00.000Z",
     "duration_ms": 600000,
     "duration_seconds": 600,
-    "app_version": "1.2.3"
+    "app_version": "1.2.3",
+    "end_reason": "EXPLICIT_CLOSE"
   }
 }
 ```
@@ -220,6 +249,8 @@ Lists sessions with optional filtering and pagination.
 
 Actions represent user interactions, system events, or any trackable activities within applications.
 
+**Session Validation**: All action endpoints validate the provided `session_id` and automatically extend the session timeout by 1 hour (heartbeat). If the session has expired, the request will fail with `SESSION_EXPIRED` error.
+
 ### POST /api/v1/actions
 
 Logs a single action with flexible data storage.
@@ -229,6 +260,8 @@ Logs a single action with flexible data storage.
 {
   "iau_id": "uuid",
   "session_id": "uuid",
+  "session_token": "hex-string-from-session-creation",
+  "identity": "same-hardware-signature-from-session-creation",
   "category": "Button Press",
   "subcategory": "Login Button",
   "data_type": "text",
@@ -240,6 +273,8 @@ Logs a single action with flexible data storage.
 **Validation:**
 - `iau_id`: Valid UUID, required
 - `session_id`: Valid UUID, required
+- `session_token`: Hexadecimal string (32-128 chars), optional but recommended for security
+- `identity`: Same hardware signature used in session creation (10-500 chars), optional but recommended
 - `category`: 1-100 characters, required
 - `subcategory`: up to 255 characters, optional
 - `data_type`: "text", "integer", "boolean", optional
@@ -446,6 +481,8 @@ Gets action categories and statistics for analytics.
 ## Error Logging
 
 Two types of error logging: application errors (system errors) and user feedback (user-submitted reports).
+
+**Session Validation**: All error endpoints validate the provided `session_id` and automatically extend the session timeout by 1 hour (heartbeat). If the session has expired, the request will fail with `SESSION_EXPIRED` error.
 
 ### POST /api/v1/errors/application
 

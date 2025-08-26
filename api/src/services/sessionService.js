@@ -6,6 +6,7 @@
  */
 
 const { PrismaClient } = require('@prisma/client');
+const sessionTokenService = require('./sessionTokenService');
 
 // Use existing Prisma instance or create new one
 const prisma = global.prisma || new PrismaClient({
@@ -58,9 +59,11 @@ class SessionService {
    * Validate session and extend if valid, or handle expiry
    * @param {string} sessionId - UUID of session to validate
    * @param {string} iauId - Expected IAU combination ID
+   * @param {string} sessionToken - Security token for identity binding
+   * @param {string} identity - Device hardware signature
    * @returns {Object} - { valid: boolean, session?: Object, error?: Object }
    */
-  async validateAndExtendSession(sessionId, iauId) {
+  async validateAndExtendSession(sessionId, iauId, sessionToken, identity) {
     // Find the session
     const session = await prisma.session.findUnique({
       where: { id: sessionId }
@@ -89,6 +92,32 @@ class SessionService {
           provided_iau_id: iauId
         }
       };
+    }
+
+    // Validate session security token (if provided)
+    if (sessionToken && identity) {
+      const securityValidation = sessionTokenService.validateSessionSecurity({
+        providedToken: sessionToken,
+        sessionId,
+        identity,
+        storedSession: session
+      });
+
+      if (!securityValidation.valid) {
+        console.warn(`🔒 Security validation failed for session ${sessionId}: ${securityValidation.reason}`);
+        return {
+          valid: false,
+          error: {
+            code: securityValidation.reason,
+            message: securityValidation.message,
+            session_id: sessionId,
+            security_failure: true
+          }
+        };
+      }
+    } else {
+      // For backward compatibility, warn about missing security data
+      console.warn(`⚠️  Session ${sessionId} accessed without security token - consider upgrading client`);
     }
 
     // Check if session is still valid
@@ -135,15 +164,17 @@ class SessionService {
   }
 
   /**
-   * Create a new session for IAU combination
+   * Create a new session for IAU combination with security tokens
    * @param {string} iauId - IAU combination UUID
+   * @param {string} identity - Device hardware signature for token binding
    * @param {string} appVersion - Optional app version
-   * @returns {Object} - Created session
+   * @returns {Object} - Created session with security token
    */
-  async createSession(iauId, appVersion = null) {
+  async createSession(iauId, identity, appVersion = null) {
     const now = new Date();
     const sessionEnd = new Date(now.getTime() + (60 * 60 * 1000)); // +1 hour
 
+    // First create session to get the ID
     const session = await prisma.session.create({
       data: {
         iauId,
@@ -151,12 +182,34 @@ class SessionService {
         sessionEnd,
         lastActivity: now,
         appVersion,
-        endReason: null
+        endReason: null,
+        // Temporary values - will be updated with real tokens
+        sessionToken: 'temp',
+        tokenSalt: 'temp',
+        identityHash: 'temp'
       }
     });
 
-    console.log(`🚀 New session created: ${session.id} (expires: ${sessionEnd.toISOString()})`);
-    return session;
+    // Generate security tokens using the session ID
+    const securityData = sessionTokenService.generateSessionSecurity(session.id, identity);
+
+    // Update session with real security data
+    const updatedSession = await prisma.session.update({
+      where: { id: session.id },
+      data: {
+        sessionToken: securityData.sessionToken,
+        tokenSalt: securityData.salt,
+        identityHash: securityData.identityHash
+      }
+    });
+
+    console.log(`🚀 New session created: ${session.id} (expires: ${sessionEnd.toISOString()}, token: ${securityData.sessionToken.substring(0, 8)}...)`);
+    
+    // Return session with token for client
+    return {
+      ...updatedSession,
+      session_token: securityData.sessionToken // Include token in response for client
+    };
   }
 
   /**
@@ -164,10 +217,11 @@ class SessionService {
    * Used when a client tries to use an expired session
    * @param {string} expiredSessionId - UUID of expired session
    * @param {string} iauId - IAU combination UUID
+   * @param {string} identity - Device hardware signature
    * @param {string} appVersion - Optional app version
    * @returns {Object} - { new_session: Object, old_session_id: string }
    */
-  async handleExpiredSessionWithReplacement(expiredSessionId, iauId, appVersion = null) {
+  async handleExpiredSessionWithReplacement(expiredSessionId, iauId, identity, appVersion = null) {
     // Ensure old session is marked as replaced
     await prisma.session.update({
       where: { id: expiredSessionId },
@@ -176,8 +230,8 @@ class SessionService {
       }
     });
 
-    // Create new session
-    const newSession = await this.createSession(iauId, appVersion);
+    // Create new session with security tokens
+    const newSession = await this.createSession(iauId, identity, appVersion);
 
     console.log(`🔄 Session ${expiredSessionId} replaced with ${newSession.id}`);
 

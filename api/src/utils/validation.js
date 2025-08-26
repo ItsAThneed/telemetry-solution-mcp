@@ -95,6 +95,27 @@ const validateUserId = () => {
     .withMessage('User ID must be a string between 1 and 255 characters');
 };
 
+// Session token validation (for security)
+const validateSessionToken = () => {
+  return body('session_token')
+    .optional()
+    .isString()
+    .isLength({ min: 32, max: 128 })
+    .matches(/^[a-f0-9]+$/i)
+    .withMessage('Session token must be a valid hexadecimal string');
+};
+
+// Identity validation for security (device signature in requests)
+const validateIdentityForSecurity = () => {
+  return body('identity')
+    .optional()
+    .isString()
+    .isLength({ min: 10, max: 500 })
+    .trim()
+    .escape()
+    .withMessage('Identity must be a string between 10 and 500 characters for security validation');
+};
+
 // Category validation
 const validateCategory = () => {
   return body('category')
@@ -236,6 +257,8 @@ const validateSessionEnd = [
 const validateActionLogging = [
   validateUUID('iau_id'),
   validateUUID('session_id'),
+  validateSessionToken(),
+  validateIdentityForSecurity(),
   validateCategory(),
   validateSubcategory(),
   validateDataType(),
@@ -248,6 +271,8 @@ const validateActionLogging = [
 const validateApplicationError = [
   validateUUID('iau_id'),
   validateUUID('session_id'),
+  validateSessionToken(),
+  validateIdentityForSecurity(),
   validateErrorDescription(),
   validateSupportingData(),
   handleValidationErrors
@@ -257,6 +282,8 @@ const validateApplicationError = [
 const validateUserFeedbackRules = [
   validateUUID('iau_id'),
   validateUUID('session_id'),
+  validateSessionToken(),
+  validateIdentityForSecurity(),
   ...validateUserFeedback(),
   handleValidationErrors
 ];

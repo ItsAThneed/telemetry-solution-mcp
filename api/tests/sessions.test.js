@@ -49,8 +49,15 @@ describe('Session Management Routes', () => {
       expect(response.body.data.session_id).toBeDefined();
       expect(response.body.data.iau_id).toBeDefined();
       expect(response.body.data.created).toBeDefined();
+      expect(response.body.data.expires).toBeDefined();
       expect(response.body.data.app_version).toBe('1.0.0');
       expect(response.body.data.user_id).toBeDefined();
+
+      // Session should expire in approximately 1 hour
+      const created = new Date(response.body.data.created);
+      const expires = new Date(response.body.data.expires);
+      const timeDiff = expires.getTime() - created.getTime();
+      expect(timeDiff).toBeCloseTo(60 * 60 * 1000, -3); // Within 1 second tolerance
     });
 
     it('should start session without user_id', async () => {
@@ -171,6 +178,7 @@ describe('Session Management Routes', () => {
       expect(response.body.data.ended).toBeDefined();
       expect(response.body.data.duration_ms).toBeGreaterThan(0);
       expect(response.body.data.duration_seconds).toBeGreaterThan(0);
+      expect(response.body.data.end_reason).toBe('EXPLICIT_CLOSE');
     });
 
     it('should return 404 for non-existent session', async () => {
@@ -218,6 +226,30 @@ describe('Session Management Routes', () => {
 
       expect(response.body.success).toBe(false);
     });
+
+    it('should handle session expiry timeout', async () => {
+      // Create a session that's already expired in the database
+      const pastTime = new Date(Date.now() - 2 * 60 * 60 * 1000); // 2 hours ago
+      const expiredSession = await prisma.session.create({
+        data: {
+          iauId: (await prisma.iauCombination.findFirst()).id,
+          sessionStart: pastTime,
+          sessionEnd: pastTime, // Already expired
+          lastActivity: pastTime,
+          appVersion: '1.0.0'
+        }
+      });
+
+      // Try to end an expired session
+      const response = await request(app)
+        .post('/api/v1/sessions/end')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ session_id: expiredSession.id })
+        .expect(404); // Should be marked as not found since it's expired
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.code).toBe('SESSION_NOT_FOUND');
+    });
   });
 
   describe('GET /api/v1/sessions/:session_id', () => {
@@ -248,7 +280,10 @@ describe('Session Management Routes', () => {
       expect(response.body.success).toBe(true);
       expect(response.body.data.session.id).toBe(sessionId);
       expect(response.body.data.session.started).toBeDefined();
-      expect(response.body.data.session.ended).toBeNull();
+      expect(response.body.data.session.ended).toBeDefined(); // sessionEnd exists but doesn't mean closed
+      expect(response.body.data.session.last_activity).toBeDefined();
+      expect(response.body.data.session.is_active).toBe(true);
+      expect(response.body.data.session.end_reason).toBeNull();
       expect(response.body.data.iau_combination.id).toBe(iauId);
       expect(response.body.data.app.name).toBe('GetTestApp');
       expect(response.body.data.user.external_id).toBe('gettestuser');

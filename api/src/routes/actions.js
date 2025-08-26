@@ -54,6 +54,8 @@ router.post('/', validateActionLogging, asyncErrorHandler(async (req, res) => {
   const {
     iau_id,
     session_id,
+    session_token,
+    identity,
     category,
     subcategory,
     data_type,
@@ -66,8 +68,8 @@ router.post('/', validateActionLogging, asyncErrorHandler(async (req, res) => {
   // Step 1: Validate IAU combination exists
   await iauService.validateIAUExists(iau_id);
   
-  // Step 2: Validate session and extend if valid (heartbeat system)
-  const sessionValidation = await sessionService.validateAndExtendSession(session_id, iau_id);
+  // Step 2: Validate session with security token and extend if valid (heartbeat system)
+  const sessionValidation = await sessionService.validateAndExtendSession(session_id, iau_id, session_token, identity);
   
   if (!sessionValidation.valid) {
     const error = sessionValidation.error;
@@ -82,10 +84,11 @@ router.post('/', validateActionLogging, asyncErrorHandler(async (req, res) => {
         });
         
         if (iauCombination) {
-          // Create new session automatically
+          // Create new session automatically with security token
           const replacement = await sessionService.handleExpiredSessionWithReplacement(
             session_id,
             iau_id,
+            identity,
             null // We don't have app version in action logging
           );
           
@@ -95,9 +98,10 @@ router.post('/', validateActionLogging, asyncErrorHandler(async (req, res) => {
             code: 'SESSION_EXPIRED_NEW_CREATED',
             old_session_id: replacement.old_session_id,
             new_session_id: replacement.new_session.id,
+            new_session_token: replacement.new_session.session_token,
             new_session_expires: replacement.new_session.sessionEnd,
-            message: 'Use the new session ID for subsequent requests',
-            suggested_action: 'Retry this request with the new session ID'
+            message: 'Use the new session ID and token for subsequent requests',
+            suggested_action: 'Retry this request with the new session ID and token'
           });
         }
       } catch (replacementError) {
