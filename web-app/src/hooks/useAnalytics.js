@@ -356,11 +356,11 @@ export const useRealTimeAnalytics = (interval = 30000) => {
     ...analytics,
     startAutoRefresh: () => {
       // Implementation for auto-refresh
-      console.log('Auto-refresh started');
+      // Auto-refresh started
     },
     stopAutoRefresh: () => {
       // Implementation to stop auto-refresh
-      console.log('Auto-refresh stopped');
+      // Auto-refresh stopped
     },
   };
 };

@@ -20,7 +20,6 @@ const ErrorsPage = React.lazy(() => import('./pages/ErrorsPage'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 
 function App() {
-  console.log('🚦 App: Component mounting/rendering');
   
   // Direct auth state management (no Context)
   const [authState, setAuthState] = useState({
@@ -32,18 +31,8 @@ function App() {
   });
 
   useEffect(() => {
-    console.log('🚦 App: Setting up auth service');
-    
     // Listen to auth state changes from service
     const unsubscribe = authService.addListener((session, user, roleData, authError) => {
-      console.log('🚦 App: Auth state changed from service', {
-        hasSession: !!session,
-        hasUser: !!user,
-        userId: user?.id || 'none',
-        email: user?.email || 'none',
-        roleData: roleData || 'none',
-        hasAuthError: !!authError
-      });
       
       // BLOCK 2: Handle role data and error in auth state
       setAuthState({
@@ -56,16 +45,10 @@ function App() {
         error: null // Keep separate from authError for backward compatibility
       });
       
-      // BLOCK 2: Log when role checking completes and we can proceed to dashboard
-      if (roleData) {
-        console.log('🎭 App: BLOCK 2 - Role check completed! User can proceed to dashboard');
-        console.log('🎭 App: BLOCK 2 - Role data:', roleData);
-      }
     });
 
     // Initialize auth service
     authService.init().catch(err => {
-      console.error('🚦 App: Auth service init failed:', err);
       setAuthState(prev => ({
         ...prev,
         loading: false,
@@ -77,14 +60,7 @@ function App() {
     return unsubscribe;
   }, []);
 
-  console.log('🚦 App: Rendering with auth state', {
-    isAuthenticated: authState.isAuthenticated,
-    loading: authState.loading,
-    hasError: !!authState.error
-  });
-
   if (authState.loading) {
-    console.log('🚦 App: Showing loading spinner');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <LoadingSpinner size="lg" />
@@ -93,7 +69,6 @@ function App() {
   }
 
   if (authState.error) {
-    console.log('🚦 App: Showing error state');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">

@@ -10,7 +10,6 @@ const AuthPage = () => {
   useEffect(() => {
     const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       if (authError) {
-        console.log('🚨 AuthPage: Received auth error from service:', authError);
         setError(authError.description || authError.type);
       }
     });
@@ -26,14 +25,11 @@ const AuthPage = () => {
 
   const handleProviderSignIn = async (provider) => {
     try {
-      console.log(`🔐 AuthPage: Starting ${provider} sign-in`);
       setSigningIn(provider);
       setError(null);
       authService.clearAuthError(); // Clear any previous auth errors
       await authService.signInWithProvider(provider);
-      console.log(`🔐 AuthPage: ${provider} sign-in initiated successfully`);
     } catch (err) {
-      console.error(`🔐 AuthPage: Failed to sign in with ${provider}:`, err);
       setError(err.message || `Failed to sign in with ${provider}`);
     } finally {
       setSigningIn(null);
