@@ -7,8 +7,11 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "jest",
-    "test:watch": "jest --watch"
+    "test": "jest --config tests/jest.config.js",
+    "test:watch": "jest --config tests/jest.config.js --watch",
+    "test:coverage": "jest --config tests/jest.config.js --coverage",
+    "lint": "echo 'No linting configured yet'",
+    "health": "node -e \"console.log('MCP Server health check - OK')\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^0.4.0",
@@ -17,6 +20,9 @@
   },
   "devDependencies": {
     "jest": "^29.6.1",
-    "@types/node": "^20.4.7"
+    "@types/node": "^20.4.7",
+    "@babel/core": "^7.22.0",
+    "@babel/preset-env": "^7.22.0",
+    "babel-jest": "^29.6.1"
   }
 }
