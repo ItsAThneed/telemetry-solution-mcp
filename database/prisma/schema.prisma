@@ -76,12 +76,14 @@ model IauCombination {
 
 // Sessions table - tracks app usage sessions
 model Session {
-  id           String    @id @default(uuid()) @db.Uuid
-  iauId        String    @map("iau_id") @db.Uuid
-  sessionStart DateTime  @map("session_start") // Server-side timestamp
-  sessionEnd   DateTime? @map("session_end") // Optional session end
-  appVersion   String?   @map("app_version") @db.VarChar(100) // Version used in this session
-  createdAt    DateTime  @default(now()) @map("created_at")
+  id           String   @id @default(uuid()) @db.Uuid
+  iauId        String   @map("iau_id") @db.Uuid
+  sessionStart DateTime @map("session_start") // Server-side timestamp
+  sessionEnd   DateTime @map("session_end") // Always populated - explicit close or timeout
+  lastActivity DateTime @default(now()) @map("last_activity") // Updated on telemetry activity
+  endReason    String?  @map("end_reason") @db.VarChar(50) // How session ended
+  appVersion   String?  @map("app_version") @db.VarChar(100) // Version used in this session
+  createdAt    DateTime @default(now()) @map("created_at")
 
   // Relations
   iauCombination IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)

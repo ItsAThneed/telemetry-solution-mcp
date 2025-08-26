@@ -13,6 +13,7 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { asyncErrorHandler } = require('../middleware/errorHandler');
 const { iauService } = require('../services/iauService');
+const sessionService = require('../services/sessionService');
 const { 
   validateApplicationError,
   validateUserFeedbackRules,

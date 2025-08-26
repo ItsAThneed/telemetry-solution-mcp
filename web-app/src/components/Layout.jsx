@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import AuthStatus from './AuthStatus';
 import clsx from 'clsx';
 
 const Layout = ({ children }) => {
@@ -165,6 +166,9 @@ const Layout = ({ children }) => {
           </div>
         </main>
       </div>
+
+      {/* Debug authentication status */}
+      <AuthStatus />
     </div>
   );
 };

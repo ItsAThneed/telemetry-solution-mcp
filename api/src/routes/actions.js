@@ -15,6 +15,7 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { asyncErrorHandler } = require('../middleware/errorHandler');
 const { iauService } = require('../services/iauService');
+const sessionService = require('../services/sessionService');
 const { 
   validateActionLogging,
   validateTelemetryData 
@@ -65,30 +66,58 @@ router.post('/', validateActionLogging, asyncErrorHandler(async (req, res) => {
   // Step 1: Validate IAU combination exists
   await iauService.validateIAUExists(iau_id);
   
-  // Step 2: Validate session exists and belongs to the IAU
-  const session = await prisma.session.findUnique({
-    where: { id: session_id }
-  });
+  // Step 2: Validate session and extend if valid (heartbeat system)
+  const sessionValidation = await sessionService.validateAndExtendSession(session_id, iau_id);
   
-  if (!session) {
-    return res.status(404).json({
+  if (!sessionValidation.valid) {
+    const error = sessionValidation.error;
+    
+    // Handle expired session with automatic replacement
+    if (error.code === 'SESSION_EXPIRED') {
+      // Try to get IAU info for creating new session
+      try {
+        const iauCombination = await prisma.iauCombination.findUnique({
+          where: { id: iau_id },
+          include: { app: true }
+        });
+        
+        if (iauCombination) {
+          // Create new session automatically
+          const replacement = await sessionService.handleExpiredSessionWithReplacement(
+            session_id,
+            iau_id,
+            null // We don't have app version in action logging
+          );
+          
+          return res.status(400).json({
+            success: false,
+            error: 'Session expired - new session created automatically',
+            code: 'SESSION_EXPIRED_NEW_CREATED',
+            old_session_id: replacement.old_session_id,
+            new_session_id: replacement.new_session.id,
+            new_session_expires: replacement.new_session.sessionEnd,
+            message: 'Use the new session ID for subsequent requests',
+            suggested_action: 'Retry this request with the new session ID'
+          });
+        }
+      } catch (replacementError) {
+        console.error('Failed to create replacement session:', replacementError);
+        // Fall through to return original error
+      }
+    }
+    
+    // Return the validation error (not found, mismatch, or expired without replacement)
+    const statusCode = error.code === 'SESSION_NOT_FOUND' ? 404 : 400;
+    return res.status(statusCode).json({
       success: false,
-      error: 'Session not found',
-      code: 'SESSION_NOT_FOUND',
-      session_id
+      error: error.message,
+      code: error.code,
+      ...error
     });
   }
   
-  if (session.iauId !== iau_id) {
-    return res.status(400).json({
-      success: false,
-      error: 'Session does not belong to specified IAU combination',
-      code: 'SESSION_IAU_MISMATCH',
-      session_id,
-      session_iau_id: session.iauId,
-      provided_iau_id: iau_id
-    });
-  }
+  // Session is valid and has been extended via heartbeat
+  const session = sessionValidation.session;
   
   // Step 3: Process and validate data value based on data type
   let processedDataValue = data_value;

@@ -5,31 +5,38 @@ import { useAsync } from './useAsync';
 /**
  * Custom hook for analytics data
  * Provides structured access to all analytics endpoints with caching and error handling
+ * Automatically handles authentication state and provides appropriate error states
  */
 export const useAnalytics = (options = {}) => {
-  const { analytics } = useApi();
+  const { analytics, auth } = useApi();
   const { dateRange, refreshInterval } = options;
+
+  // Check if API is ready for calls
+  const isApiReady = auth.isReady();
 
   // Overview analytics
   const overview = useAsync(
-    () => analytics.getOverview(dateRange),
-    [dateRange],
-    { immediate: true }
+    () => isApiReady ? analytics.getOverview(dateRange) : Promise.reject(new Error('Authentication required')),
+    [dateRange, isApiReady],
+    { immediate: isApiReady }
   );
 
   // Apps analytics
   const apps = useAsync(
-    () => analytics.getApps(dateRange),
-    [dateRange],
-    { immediate: true }
+    () => isApiReady ? analytics.getApps(dateRange) : Promise.reject(new Error('Authentication required')),
+    [dateRange, isApiReady],
+    { immediate: isApiReady }
   );
 
   return {
     overview,
     apps,
+    isApiReady,
     refreshAll: () => {
-      overview.execute();
-      apps.execute();
+      if (isApiReady) {
+        overview.execute();
+        apps.execute();
+      }
     },
   };
 };
@@ -38,19 +45,21 @@ export const useAnalytics = (options = {}) => {
  * Hook for app-specific analytics
  */
 export const useAppAnalytics = (appId, options = {}) => {
-  const { analytics } = useApi();
+  const { analytics, auth } = useApi();
   const { dateRange } = options;
 
+  const isApiReady = auth.isReady();
+
   const sessions = useAsync(
-    () => appId ? analytics.getAppSessions(appId, dateRange) : null,
-    [appId, dateRange],
-    { immediate: !!appId }
+    () => (isApiReady && appId) ? analytics.getAppSessions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
+    [appId, dateRange, isApiReady],
+    { immediate: isApiReady && !!appId }
   );
 
   const actions = useAsync(
-    () => appId ? analytics.getAppActions(appId, dateRange) : null,
-    [appId, dateRange],
-    { immediate: !!appId }
+    () => (isApiReady && appId) ? analytics.getAppActions(appId, dateRange) : Promise.reject(new Error('Authentication or App ID required')),
+    [appId, dateRange, isApiReady],
+    { immediate: isApiReady && !!appId }
   );
 
   return {

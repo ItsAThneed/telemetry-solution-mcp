@@ -9,6 +9,7 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { asyncErrorHandler } = require('../middleware/errorHandler');
 const { iauService } = require('../services/iauService');
+const sessionService = require('../services/sessionService');
 const { 
   validateSessionStart, 
   validateSessionEnd,
@@ -56,14 +57,11 @@ router.post('/start', validateSessionStart, asyncErrorHandler(async (req, res) =
     user_id
   );
   
-  // Step 2: Create new session
-  const session = await prisma.session.create({
-    data: {
-      iauId: iauResult.iauCombination.id,
-      sessionStart: new Date(),
-      appVersion: app_version || null
-    }
-  });
+  // Step 2: Create new session with 1-hour timeout
+  const session = await sessionService.createSession(
+    iauResult.iauCombination.id,
+    app_version
+  );
   
   console.log(`✅ Session started: ${session.id} for IAU: ${iauResult.iauCombination.id}`);
   
@@ -74,6 +72,7 @@ router.post('/start', validateSessionStart, asyncErrorHandler(async (req, res) =
       session_id: session.id,
       iau_id: iauResult.iauCombination.id,
       created: session.sessionStart,
+      expires: session.sessionEnd,
       app_version: session.appVersion,
       identity_id: iauResult.identity.id,
       app_id: iauResult.app.id,
@@ -100,53 +99,32 @@ router.post('/end', validateSessionEnd, asyncErrorHandler(async (req, res) => {
   
   console.log(`🛑 Ending session: ${session_id}`);
   
-  // Find and validate session exists
-  const existingSession = await prisma.session.findUnique({
-    where: { id: session_id }
-  });
-  
-  if (!existingSession) {
-    return res.status(404).json({
-      success: false,
-      error: 'Session not found',
-      code: 'SESSION_NOT_FOUND',
-      session_id
+  try {
+    const result = await sessionService.closeSessionExplicitly(session_id);
+    
+    res.json({
+      success: true,
+      data: {
+        session_id: result.session.id,
+        started: result.session.sessionStart,
+        ended: result.session.sessionEnd,
+        duration_ms: result.duration_ms,
+        duration_seconds: Math.round(result.duration_ms / 1000),
+        app_version: result.session.appVersion,
+        end_reason: result.session.endReason
+      }
     });
-  }
-  
-  if (existingSession.sessionEnd) {
-    return res.status(400).json({
-      success: false,
-      error: 'Session already ended',
-      code: 'SESSION_ALREADY_ENDED',
-      session_id,
-      ended_at: existingSession.sessionEnd
-    });
-  }
-  
-  // Update session with end timestamp
-  const endTime = new Date();
-  const updatedSession = await prisma.session.update({
-    where: { id: session_id },
-    data: { sessionEnd: endTime }
-  });
-  
-  // Calculate duration
-  const duration = endTime.getTime() - existingSession.sessionStart.getTime();
-  
-  console.log(`✅ Session ended: ${session_id} (Duration: ${duration}ms)`);
-  
-  res.json({
-    success: true,
-    data: {
-      session_id: updatedSession.id,
-      started: updatedSession.sessionStart,
-      ended: updatedSession.sessionEnd,
-      duration_ms: duration,
-      duration_seconds: Math.round(duration / 1000),
-      app_version: updatedSession.appVersion
+  } catch (error) {
+    if (error.message === 'Session not found') {
+      return res.status(404).json({
+        success: false,
+        error: 'Session not found',
+        code: 'SESSION_NOT_FOUND',
+        session_id
+      });
     }
-  });
+    throw error; // Re-throw other errors
+  }
 }));
 
 /**
@@ -186,11 +164,19 @@ router.get('/:session_id', asyncErrorHandler(async (req, res) => {
     });
   }
   
-  // Calculate duration if session has ended
+  // Calculate duration and determine if session is active
+  const now = new Date();
+  const isActive = sessionService.isSessionValid(session);
   let duration = null;
-  if (session.sessionEnd) {
+  
+  if (session.endReason) {
+    // Session was explicitly ended, use actual duration
+    duration = session.sessionEnd.getTime() - session.sessionStart.getTime();
+  } else if (!isActive) {
+    // Session expired, calculate duration from start to expiry
     duration = session.sessionEnd.getTime() - session.sessionStart.getTime();
   }
+  // If session is still active, duration is null (ongoing)
   
   res.json({
     success: true,
@@ -200,7 +186,10 @@ router.get('/:session_id', asyncErrorHandler(async (req, res) => {
         started: session.sessionStart,
         ended: session.sessionEnd,
         duration_ms: duration,
-        app_version: session.appVersion
+        app_version: session.appVersion,
+        last_activity: session.lastActivity,
+        end_reason: session.endReason,
+        is_active: isActive
       },
       iau_combination: {
         id: session.iauCombination.id,

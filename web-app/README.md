@@ -81,6 +81,12 @@ A comprehensive React-based analytics dashboard for visualizing and analyzing te
 - **Testing Library** - React component testing utilities
 - **ESLint** - Code quality and consistency
 
+### Authentication Architecture
+- **Session-Based**: Uses Supabase JWT tokens instead of static API keys
+- **User Context**: Every API request includes authenticated user information
+- **Security**: No sensitive credentials exposed in client-side code
+- **Audit Trail**: Full tracking of which user performed which actions
+
 ## 📁 Project Structure
 
 ```
@@ -140,14 +146,19 @@ web-app/
    
    Configure your environment variables:
    ```env
-   # Supabase Configuration
+   # Supabase Configuration (Required for Authentication)
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
    
    # Telemetry API Configuration  
    VITE_API_BASE_URL=http://localhost:3001/api/v1
-   VITE_API_KEY=your_telemetry_api_key_here
+   
+   # Optional: Feature Flags
+   VITE_ENABLE_ADMIN_FEATURES=false
+   VITE_ENABLE_DEBUG_MODE=false
    ```
+   
+   **Note**: The dashboard now uses session-based authentication. API requests are authenticated using the user's Supabase JWT token instead of static API keys.
 
 3. **Supabase Setup**
    - Create a new Supabase project
@@ -221,13 +232,15 @@ The project includes comprehensive tests for:
 
 ### Authentication Security
 - **OAuth Only**: No password-based authentication reduces attack surface
-- **Token Management**: Automatic token refresh and secure storage
-- **Session Validation**: Server-side session validation for sensitive operations
+- **Session-Based Auth**: Uses Supabase JWT tokens instead of client-side API keys
+- **Token Management**: Automatic token refresh and secure session storage
+- **User Context**: API requests include user identification for audit trails
 
 ### Data Protection
-- **Client-side Filtering**: No sensitive data exposure in client code
-- **API Key Management**: Secure API key handling and rotation support
+- **No Client-Side API Keys**: Session tokens eliminate exposed API keys
+- **User-Specific Access**: All API calls authenticated with user context
 - **Content Security**: XSS protection and sanitized data rendering
+- **Session Expiry**: Automatic detection and handling of expiring sessions
 
 ### Privacy Compliance
 - **Data Minimization**: Only necessary data is fetched and stored
@@ -303,8 +316,10 @@ The dashboard connects to the Telemetry API (Phase 2) endpoints:
 - `GET /analytics/actions/flow/:sessionId` - Session flow data
 
 ### Authentication
-- **Bearer Token**: API key authentication
-- **Session Context**: User session information
+- **Bearer Token**: Supabase JWT token authentication (session-based)
+- **User Context**: All requests include user ID and email for audit trails
+- **Session Management**: Automatic token refresh and expiry detection
+- **Security Headers**: User identification passed via `X-User-ID` and `X-User-Email`
 - **Rate Limiting**: Request throttling and retry logic
 
 For complete API documentation, see the [API Reference](../docs/api-reference.md).

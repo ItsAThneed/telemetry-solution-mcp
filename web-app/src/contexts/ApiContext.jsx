@@ -12,23 +12,31 @@ export const useApi = () => {
 };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
-const API_KEY = import.meta.env.VITE_API_KEY;
 
 export const ApiProvider = ({ children }) => {
-  const { session } = useAuth();
+  const { session, user, isAuthenticated } = useAuth();
 
   // Helper function to make authenticated API calls
   const apiCall = useCallback(async (endpoint, options = {}) => {
+    // Ensure user is authenticated before making API calls
+    if (!isAuthenticated || !session?.access_token) {
+      throw new Error('Authentication required. Please sign in to access this data.');
+    }
+
     const url = `${API_BASE_URL}${endpoint}`;
     
     const defaultHeaders = {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${API_KEY}`,
+      'Authorization': `Bearer ${session.access_token}`,
     };
 
-    // Add session-based auth if available (for future enhancement)
-    if (session?.access_token) {
-      defaultHeaders['X-Session-Token'] = session.access_token;
+    // Add user context for audit trails and permissions
+    if (user?.email) {
+      defaultHeaders['X-User-Email'] = user.email;
+    }
+    
+    if (user?.id) {
+      defaultHeaders['X-User-ID'] = user.id;
     }
 
     const config = {
@@ -43,6 +51,15 @@ export const ApiProvider = ({ children }) => {
       const response = await fetch(url, config);
       
       if (!response.ok) {
+        // Handle authentication errors specifically
+        if (response.status === 401) {
+          throw new Error('Session expired. Please sign in again.');
+        }
+        
+        if (response.status === 403) {
+          throw new Error('Access denied. You do not have permission to access this resource.');
+        }
+        
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
       }
@@ -53,7 +70,7 @@ export const ApiProvider = ({ children }) => {
       console.error(`API call failed for ${endpoint}:`, error);
       throw error;
     }
-  }, [session]);
+  }, [session, user, isAuthenticated]);
 
   // Analytics API methods
   const analytics = useMemo(() => ({
@@ -178,30 +195,67 @@ export const ApiProvider = ({ children }) => {
     },
   }), [apiCall]);
 
-  // Admin API methods (if needed for dashboard admin features)
+  // Admin API methods (uses same session-based auth with user context)
   const admin = useMemo(() => ({
     getApps: () => {
-      return apiCall('/admin/apps', {
-        headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_ADMIN_API_KEY}`,
-        },
-      });
+      return apiCall('/admin/apps');
     },
 
     registerApp: (data) => {
       return apiCall('/admin/apps/register', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_ADMIN_API_KEY}`,
-        },
         body: JSON.stringify(data),
+      });
+    },
+
+    // User management for admin users
+    getUsers: (params = {}) => {
+      const query = new URLSearchParams(params).toString();
+      return apiCall(`/admin/users${query ? `?${query}` : ''}`);
+    },
+
+    updateUserPermissions: (userId, permissions) => {
+      return apiCall(`/admin/users/${userId}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify(permissions),
       });
     },
   }), [apiCall]);
 
+  // Authentication helpers
+  const auth = useMemo(() => ({
+    // Check if user has valid session for API calls
+    isReady: () => isAuthenticated && !!session?.access_token,
+    
+    // Get current session info
+    getSessionInfo: () => ({
+      isAuthenticated,
+      user: user ? {
+        id: user.id,
+        email: user.email,
+        name: user.user_metadata?.name || user.user_metadata?.full_name || user.email,
+        avatar: user.user_metadata?.avatar_url || user.user_metadata?.picture,
+        provider: user.app_metadata?.provider,
+      } : null,
+      sessionExpiry: session?.expires_at,
+    }),
+    
+    // Check if session is about to expire (within 5 minutes)
+    isSessionExpiring: () => {
+      if (!session?.expires_at) return false;
+      const expiryTime = new Date(session.expires_at * 1000);
+      const now = new Date();
+      const fiveMinutes = 5 * 60 * 1000; // 5 minutes in milliseconds
+      return (expiryTime.getTime() - now.getTime()) < fiveMinutes;
+    },
+  }), [isAuthenticated, session, user]);
+
   const value = {
     // Core API call method
     apiCall,
+    
+    // Authentication status and helpers
+    auth,
     
     // Grouped API methods
     analytics,
