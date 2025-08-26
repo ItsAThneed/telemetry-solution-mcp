@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
-import AuthStatus from './AuthStatus';
 import clsx from 'clsx';
 
 const Layout = ({ children }) => {
@@ -88,7 +87,7 @@ const Layout = ({ children }) => {
 
       {/* Sidebar */}
       <div className={clsx(
-        'fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:inset-0',
+        'fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-200 ease-in-out lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       )}>
         <div className="flex flex-col h-full">
@@ -191,8 +190,6 @@ const Layout = ({ children }) => {
         </main>
       </div>
 
-      {/* Debug authentication status */}
-      <AuthStatus />
     </div>
   );
 };

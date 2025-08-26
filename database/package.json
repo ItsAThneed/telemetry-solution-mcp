@@ -12,6 +12,7 @@
     "db:push": "prisma db push"
   },
   "dependencies": {
+    "@faker-js/faker": "^10.0.0",
     "@prisma/client": "^5.22.0",
     "faker": "^6.6.6",
     "prisma": "^5.0.0",
