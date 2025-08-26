@@ -1,40 +1,61 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { authService } from '../services/authService';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAuthenticated, loading } = useAuth();
+  const [authState, setAuthState] = useState(authService.getState());
 
   useEffect(() => {
-    // Check for auth errors
+    // Listen to auth state changes
+    const unsubscribe = authService.addListener((session, user, roleData, error) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        error,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    // Check for auth errors in URL params
     const error = searchParams.get('error');
     const errorDescription = searchParams.get('error_description');
 
     if (error) {
       console.error('Auth callback error:', error, errorDescription);
-      navigate('/auth', { 
-        state: { 
-          error: errorDescription || error 
-        } 
-      });
+      
+      // Set the error in authService so it can be displayed on auth page
+      let userFriendlyError = 'Authentication failed';
+      if (error === 'server_error' && errorDescription?.includes('Database error saving new user')) {
+        userFriendlyError = 'Access denied. You are not authorized to access this system.';
+      } else if (errorDescription) {
+        userFriendlyError = errorDescription;
+      }
+      
+      authService.setAuthError(error, userFriendlyError);
+      navigate('/auth');
       return;
     }
 
     // If authenticated, redirect to dashboard
-    if (isAuthenticated) {
+    if (authState.isAuthenticated) {
       navigate('/dashboard');
       return;
     }
 
-    // If still loading, wait for auth state to resolve
-    if (!loading) {
-      // If not loading and not authenticated, redirect to auth page
+    // If initialized and not authenticated, redirect to auth page
+    if (authState.isInitialized && !authState.isAuthenticated) {
       navigate('/auth');
     }
-  }, [isAuthenticated, loading, navigate, searchParams]);
+  }, [authState.isAuthenticated, authState.isInitialized, navigate, searchParams]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">

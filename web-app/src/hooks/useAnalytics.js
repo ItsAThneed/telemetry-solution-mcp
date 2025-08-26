@@ -75,11 +75,12 @@ export const useAnalytics = (options = {}) => {
 
   // Listen to auth state changes
   useEffect(() => {
-    const unsubscribe = authService.addListener((session, user, roleData) => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       setAuthState({
         session,
         user,
         roleData,
+        authError,
         isAuthenticated: !!(session && user),
         isInitialized: true
       });
@@ -138,11 +139,12 @@ export const useAppAnalytics = (appId, options = {}) => {
 
   // Listen to auth state changes
   useEffect(() => {
-    const unsubscribe = authService.addListener((session, user, roleData) => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       setAuthState({
         session,
         user,
         roleData,
+        authError,
         isAuthenticated: !!(session && user),
         isInitialized: true
       });
@@ -197,11 +199,12 @@ export const useIdentityAnalytics = (identityId, options = {}) => {
 
   // Listen to auth state changes
   useEffect(() => {
-    const unsubscribe = authService.addListener((session, user, roleData) => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       setAuthState({
         session,
         user,
         roleData,
+        authError,
         isAuthenticated: !!(session && user),
         isInitialized: true
       });
@@ -242,11 +245,12 @@ export const useSessionFlow = (sessionId) => {
 
   // Listen to auth state changes
   useEffect(() => {
-    const unsubscribe = authService.addListener((session, user, roleData) => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       setAuthState({
         session,
         user,
         roleData,
+        authError,
         isAuthenticated: !!(session && user),
         isInitialized: true
       });

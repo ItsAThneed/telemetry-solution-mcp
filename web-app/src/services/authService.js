@@ -10,6 +10,7 @@ class AuthService {
     this.listeners = new Set();
     this.currentSession = null;
     this.currentUser = null;
+    this.currentError = null;
     this.isInitialized = false;
   }
 
@@ -40,16 +41,40 @@ class AuthService {
     this.listeners.forEach(listener => {
       try {
         if (authData) {
-          // BLOCK 2: Pass enhanced data with role info
-          listener(authData.session, authData.user, authData.roleData);
+          // BLOCK 2: Pass enhanced data with role info and error
+          listener(authData.session, authData.user, authData.roleData, authData.error || this.currentError);
         } else {
-          // Original behavior for backward compatibility
-          listener(this.currentSession, this.currentUser);
+          // Original behavior for backward compatibility - include current error
+          listener(this.currentSession, this.currentUser, null, this.currentError);
         }
       } catch (err) {
         console.error('🎯 AuthService: Listener error:', err);
       }
     });
+  }
+
+  /**
+   * Set an authentication error
+   */
+  setAuthError(error, errorDescription = null) {
+    console.log('🚨 AuthService: Setting auth error:', error, errorDescription);
+    this.currentError = {
+      type: error,
+      description: errorDescription,
+      timestamp: new Date().toISOString()
+    };
+    this.notifyListeners('error');
+  }
+
+  /**
+   * Clear the current authentication error
+   */
+  clearAuthError() {
+    if (this.currentError) {
+      console.log('🧹 AuthService: Clearing auth error');
+      this.currentError = null;
+      this.notifyListeners('error-cleared');
+    }
   }
 
   /**
@@ -239,6 +264,7 @@ class AuthService {
     return {
       session: this.currentSession,
       user: this.currentUser,
+      error: this.currentError,
       isAuthenticated: !!(this.currentSession && this.currentUser),
       isInitialized: this.isInitialized
     };

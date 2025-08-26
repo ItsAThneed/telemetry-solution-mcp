@@ -1,13 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { authService } from '../services/authService';
 import AuthStatus from './AuthStatus';
 import clsx from 'clsx';
 
 const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { userName, userAvatar, signOut } = useAuth();
+  const [authState, setAuthState] = useState(authService.getState());
   const location = useLocation();
+
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        authError,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  // Extract user info from auth state
+  const userName = authState.user?.user_metadata?.name || 
+                   authState.user?.user_metadata?.full_name || 
+                   authState.user?.email || 
+                   'User';
+  const userAvatar = authState.user?.user_metadata?.avatar_url || 
+                     authState.user?.user_metadata?.picture;
 
   const navigation = [
     {
@@ -44,7 +68,7 @@ const Layout = ({ children }) => {
 
   const handleSignOut = async () => {
     try {
-      await signOut();
+      await authService.signOut();
     } catch (error) {
       console.error('Sign out failed:', error);
     }

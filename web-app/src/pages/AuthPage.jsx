@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { authService } from '../services/authService';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -6,11 +6,30 @@ const AuthPage = () => {
   const [signingIn, setSigningIn] = useState(null);
   const [error, setError] = useState(null);
 
+  // Listen for auth errors from authService
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
+      if (authError) {
+        console.log('🚨 AuthPage: Received auth error from service:', authError);
+        setError(authError.description || authError.type);
+      }
+    });
+
+    // Check for existing error on mount
+    const currentState = authService.getState();
+    if (currentState.error) {
+      setError(currentState.error.description || currentState.error.type);
+    }
+
+    return unsubscribe;
+  }, []);
+
   const handleProviderSignIn = async (provider) => {
     try {
       console.log(`🔐 AuthPage: Starting ${provider} sign-in`);
       setSigningIn(provider);
       setError(null);
+      authService.clearAuthError(); // Clear any previous auth errors
       await authService.signInWithProvider(provider);
       console.log(`🔐 AuthPage: ${provider} sign-in initiated successfully`);
     } catch (err) {
@@ -21,7 +40,10 @@ const AuthPage = () => {
     }
   };
 
-  const clearError = () => setError(null);
+  const clearError = () => {
+    setError(null);
+    authService.clearAuthError();
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 to-gray-100 py-12 px-4 sm:px-6 lg:px-8">

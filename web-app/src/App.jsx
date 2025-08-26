@@ -35,23 +35,25 @@ function App() {
     console.log('🚦 App: Setting up auth service');
     
     // Listen to auth state changes from service
-    const unsubscribe = authService.addListener((session, user, roleData) => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
       console.log('🚦 App: Auth state changed from service', {
         hasSession: !!session,
         hasUser: !!user,
         userId: user?.id || 'none',
         email: user?.email || 'none',
-        roleData: roleData || 'none'
+        roleData: roleData || 'none',
+        hasAuthError: !!authError
       });
       
-      // BLOCK 2: Handle role data in auth state
+      // BLOCK 2: Handle role data and error in auth state
       setAuthState({
         session,
         user,
         roleData,
+        authError,
         isAuthenticated: !!(session && user),
         loading: false,
-        error: null
+        error: null // Keep separate from authError for backward compatibility
       });
       
       // BLOCK 2: Log when role checking completes and we can proceed to dashboard

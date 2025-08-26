@@ -1,8 +1,34 @@
-import React, { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import React, { useState, useEffect } from 'react';
+import { authService } from '../services/authService';
 
 const Settings = () => {
-  const { userName, userEmail, userAvatar, authProvider, signOut } = useAuth();
+  const [authState, setAuthState] = useState(authService.getState());
+
+  // Listen to auth state changes
+  useEffect(() => {
+    const unsubscribe = authService.addListener((session, user, roleData, authError) => {
+      setAuthState({
+        session,
+        user,
+        roleData,
+        authError,
+        isAuthenticated: !!(session && user),
+        isInitialized: true
+      });
+    });
+
+    return unsubscribe;
+  }, []);
+
+  // Extract user info from auth state
+  const userName = authState.user?.user_metadata?.name || 
+                   authState.user?.user_metadata?.full_name || 
+                   authState.user?.email || 
+                   'User';
+  const userEmail = authState.user?.email || '';
+  const userAvatar = authState.user?.user_metadata?.avatar_url || 
+                     authState.user?.user_metadata?.picture || '';
+  const authProvider = authState.user?.app_metadata?.provider || 'Unknown';
   const [dashboardSettings, setDashboardSettings] = useState({
     autoRefresh: false,
     refreshInterval: 30,
@@ -24,7 +50,7 @@ const Settings = () => {
 
   const handleSignOut = async () => {
     try {
-      await signOut();
+      await authService.signOut();
     } catch (error) {
       console.error('Sign out failed:', error);
     }
