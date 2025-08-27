@@ -273,10 +273,10 @@ router.get('/apps/:app_id/actions', validateAnalyticsQuery, asyncErrorHandler(as
   });
   
   // Process hourly distribution
-  const hourlyDistribution = {};
+  const hourlyStats = Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
   actions.forEach(action => {
     const hour = action.timestamp.getHours();
-    hourlyDistribution[hour] = (hourlyDistribution[hour] || 0) + 1;
+    hourlyStats[hour].count++;
   });
   
   // Session action distribution (actions per session)
@@ -305,10 +305,7 @@ router.get('/apps/:app_id/actions', validateAnalyticsQuery, asyncErrorHandler(as
         count: type._count.id,
         percentage: Math.round((type._count.id / actions.length) * 100 * 100) / 100
       })),
-      hourly_distribution: Object.keys(hourlyDistribution).map(hour => ({
-        hour: parseInt(hour),
-        count: hourlyDistribution[hour]
-      })).sort((a, b) => a.hour - b.hour)
+      hourly_distribution: hourlyStats
     }
   });
 }));

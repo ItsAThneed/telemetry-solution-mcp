@@ -15,6 +15,10 @@ const AppDetail = () => {
   const [sessionView, setSessionView] = useState('recent'); // recent, longest, errors
 
   const { sessions, actions } = useAppAnalytics(appId, { dateRange });
+  
+  // Check if we have API errors (endpoints not implemented)
+  const hasApiError = sessions.error?.message?.includes('Internal server error') || 
+                      actions.error?.message?.includes('Internal server error');
 
   const formatDuration = (ms) => {
     if (!ms || ms < 1000) return '< 1s';
@@ -34,6 +38,7 @@ const AppDetail = () => {
   };
 
   const processedSessions = React.useMemo(() => {
+    if (hasApiError) return [];
     const sessionData = processSessionsData(sessions.data?.data);
     
     switch (sessionView) {
@@ -45,7 +50,7 @@ const AppDetail = () => {
       default:
         return sessionData;
     }
-  }, [sessions.data, sessionView]);
+  }, [sessions.data, sessionView, hasApiError]);
 
   const sessionStats = React.useMemo(() => {
     if (!sessions.data?.data?.sessions) return null;
@@ -80,6 +85,32 @@ const AppDetail = () => {
       count: hour.count,
     }));
   };
+
+  // Show message if API endpoints are not available
+  if (hasApiError) {
+    return (
+      <div className="p-8">
+        <div className="max-w-4xl mx-auto">
+          <Link 
+            to="/apps" 
+            className="inline-flex items-center text-primary-600 hover:text-primary-800 mb-6"
+          >
+            <span className="mr-2">←</span> Back to Apps
+          </Link>
+          
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
+            <h3 className="text-lg font-medium text-yellow-900 mb-2">
+              Detailed App Analytics Coming Soon
+            </h3>
+            <p className="text-yellow-700">
+              The detailed session and action analytics for individual apps are currently being developed. 
+              Please check back later or view the overall analytics from the Apps page.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -181,45 +212,30 @@ const AppDetail = () => {
         />
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Chart
-          type="pie"
-          data={processActionsChart(actions.data?.data)}
-          xKey="name"
-          yKey="value"
-          title="Action Distribution"
-          height={300}
-          loading={actions.loading}
-          error={actions.error}
-        />
-
-        <Chart
-          type="bar"
-          data={processHourlyChart(actions.data?.data)}
-          xKey="hour"
-          yKey="count"
-          title="Usage by Hour"
-          height={300}
-          loading={actions.loading}
-          error={actions.error}
-        />
-      </div>
-
-      {/* Data Type Distribution */}
+      {/* Action Distribution Chart - Full Width */}
       <Chart
-        type="bar"
-        data={actions.data?.data?.data_type_distribution?.map(type => ({
-          name: type.data_type,
-          value: type.count,
-        })) || []}
+        type="pie"
+        data={processActionsChart(actions.data?.data)}
         xKey="name"
         yKey="value"
-        title="Action Data Types"
-        height={250}
+        title="Action Distribution"
+        height={350}
         loading={actions.loading}
         error={actions.error}
       />
+
+      {/* Usage by Hour Chart */}
+      <Chart
+        type="bar"
+        data={processHourlyChart(actions.data?.data)}
+        xKey="hour"
+        yKey="count"
+        title="Usage by Hour of Day"
+        height={300}
+        loading={actions.loading}
+        error={actions.error}
+      />
+
 
       {/* Sessions Table */}
       <div className="card">

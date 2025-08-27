@@ -1,37 +1,31 @@
 import React, { useState } from 'react';
 import { format, subDays } from 'date-fns';
-import { useApi } from '../contexts/ApiContext';
-import { useAsync } from '../hooks/useAsync';
+import { useAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import { SkeletonTable } from '../components/LoadingSpinner';
 
 const ErrorsPage = () => {
-  const { errors } = useApi();
   const [activeTab, setActiveTab] = useState('application'); // application | user-feedback
   const [dateRange, setDateRange] = useState({
     from: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
     to: format(new Date(), 'yyyy-MM-dd')
   });
 
-  const applicationErrors = useAsync(
-    () => errors.getApplicationErrors({
-      date_from: dateRange.from,
-      date_to: dateRange.to,
-      limit: 50
-    }),
-    [dateRange],
-    { immediate: true }
-  );
+  // Use the useAnalytics hook to get overview data
+  const { overview, loading, error } = useAnalytics({ dateRange });
 
-  const userFeedback = useAsync(
-    () => errors.getUserFeedback({
-      date_from: dateRange.from,
-      date_to: dateRange.to,
-      limit: 50
-    }),
-    [dateRange],
-    { immediate: true }
-  );
+  // Create compatibility objects for the existing code
+  const applicationErrors = {
+    data: overview ? { errors: [], total_errors: overview.overview?.total_errors || 0 } : null,
+    loading: loading,
+    error: error
+  };
+
+  const userFeedback = {
+    data: overview ? { feedback: [], total_feedback: overview.overview?.total_feedback || 0 } : null,
+    loading: loading,
+    error: error
+  };
 
   const currentData = activeTab === 'application' ? applicationErrors : userFeedback;
 

@@ -3,10 +3,14 @@ import { useParams, Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useSessionFlow } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
+import TimelineViewer from '../components/TimelineViewer';
 
 const SessionDetail = () => {
   const { sessionId } = useParams();
   const { flow } = useSessionFlow(sessionId);
+  
+  // Debug: Log the data structure
+  console.log('Session flow data:', flow.data);
 
   const formatDuration = (ms) => {
     if (!ms || ms < 1000) return '< 1s';
@@ -21,6 +25,21 @@ const SessionDetail = () => {
       <nav className="flex items-center space-x-2 text-sm text-gray-500">
         <Link to="/dashboard" className="hover:text-gray-700">Dashboard</Link>
         <span>→</span>
+        {flow.data?.session?.app_id ? (
+          <>
+            <Link to="/apps" className="hover:text-gray-700">Apps</Link>
+            <span>→</span>
+            <Link to={`/apps/${flow.data.session.app_id}`} className="hover:text-gray-700">
+              {flow.data.session.app_name}
+            </Link>
+            <span>→</span>
+          </>
+        ) : (
+          <>
+            <span className="hover:text-gray-700">Apps</span>
+            <span>→</span>
+          </>
+        )}
         <span className="text-gray-900">Session Flow</span>
       </nav>
 
@@ -38,21 +57,23 @@ const SessionDetail = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <StatCard
           title="Total Events"
-          value={flow.data?.statistics?.total_events}
+          value={flow.data?.summary?.total_events || flow.data?.event_flow?.length || 0}
           icon="📊"
           loading={flow.loading}
           error={flow.error}
         />
         <StatCard
           title="Actions"
-          value={flow.data?.statistics?.actions}
+          value={flow.data?.summary?.actions_count || 
+                 flow.data?.event_flow?.filter(e => e.type === 'action').length || 0}
           icon="🎮"
           loading={flow.loading}
           error={flow.error}
         />
         <StatCard
           title="Errors"
-          value={flow.data?.statistics?.errors}
+          value={flow.data?.summary?.errors_count || 
+                 flow.data?.event_flow?.filter(e => e.type === 'error').length || 0}
           icon="⚠️"
           loading={flow.loading}
           error={flow.error}
@@ -69,73 +90,16 @@ const SessionDetail = () => {
       {/* Event Flow Timeline */}
       <div className="card">
         <div className="card-header">
-          <h3 className="text-lg font-semibold">Event Timeline</h3>
+          <h3 className="text-lg font-semibold">Timeline</h3>
         </div>
 
-        {flow.loading ? (
-          <div className="animate-pulse space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex items-center space-x-4">
-                <div className="w-8 h-8 bg-gray-200 rounded-full"></div>
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-                  <div className="h-3 bg-gray-200 rounded w-1/2"></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : flow.error ? (
-          <div className="text-center py-8 text-red-600">
-            <div className="text-4xl mb-2">⚠️</div>
-            <p>Error loading session flow</p>
-            <p className="text-sm text-red-500">{flow.error.message}</p>
-          </div>
-        ) : !flow.data?.event_flow?.length ? (
-          <div className="text-center py-8 text-gray-500">
-            <div className="text-4xl mb-2">📊</div>
-            <p>No events found for this session</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {flow.data.event_flow.map((event, index) => (
-              <div key={index} className="flex items-start space-x-4 p-4 rounded-lg hover:bg-gray-50">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white ${event.eventTypeColor}`}>
-                  {event.eventTypeIcon}
-                </div>
-                
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-medium text-gray-900 capitalize">
-                      {event.type} {event.category && `- ${event.category}`}
-                      {event.subcategory && ` / ${event.subcategory}`}
-                    </h4>
-                    <span className="text-sm text-gray-500">
-                      {event.formattedTime}
-                    </span>
-                  </div>
-                  
-                  {event.description && (
-                    <p className="text-sm text-gray-600 mt-1">{event.description}</p>
-                  )}
-                  
-                  {event.data_description && (
-                    <p className="text-sm text-gray-600 mt-1">{event.data_description}</p>
-                  )}
-                  
-                  <div className="flex items-center space-x-4 mt-2 text-xs text-gray-500">
-                    <span>Step {event.stepNumber}</span>
-                    {event.timeSincePrevious > 0 && (
-                      <span>+{formatDuration(event.timeSincePrevious)}</span>
-                    )}
-                    {event.data_type && event.data_value && (
-                      <span>{event.data_type}: {event.data_value}</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <TimelineViewer
+          events={flow.data?.event_flow || []}
+          sessionDuration={flow.data?.session?.duration_ms || 0}
+          sessionStart={flow.data?.session?.started}
+          loading={flow.loading}
+          error={flow.error}
+        />
       </div>
     </div>
   );

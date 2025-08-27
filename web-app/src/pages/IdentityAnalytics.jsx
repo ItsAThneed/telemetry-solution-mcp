@@ -1,33 +1,33 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format, subDays } from 'date-fns';
-import { useApi } from '../contexts/ApiContext';
-import { useAsync } from '../hooks/useAsync';
+import { useAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
 import { SkeletonTable } from '../components/LoadingSpinner';
 
 const IdentityAnalytics = () => {
-  const { analytics } = useApi();
   const [dateRange, setDateRange] = useState({
     from: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
     to: format(new Date(), 'yyyy-MM-dd')
   });
   const [sortBy, setSortBy] = useState('latest_activity');
 
-  // For identity analytics, we'll need to get identity data through sessions
-  // Since we don't have a direct identities endpoint, we'll use session data
-  const sessionsData = useAsync(
-    () => analytics.getOverview(dateRange),
-    [dateRange],
-    { immediate: true }
-  );
-
-  const appsData = useAsync(
-    () => analytics.getApps(dateRange),
-    [dateRange],
-    { immediate: true }
-  );
+  // Use the useAnalytics hook to get data
+  const { overview, apps, loading, error } = useAnalytics({ dateRange });
+  
+  // Create compatibility objects for the existing code
+  const sessionsData = {
+    data: overview,
+    loading: loading,
+    error: error
+  };
+  
+  const appsData = {
+    data: apps,
+    loading: loading,
+    error: error
+  };
 
   // Process identity data from sessions and apps
   const processIdentityData = React.useMemo(() => {

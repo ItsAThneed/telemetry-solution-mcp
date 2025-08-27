@@ -14,13 +14,21 @@ const Dashboard = () => {
 
   const { overview, apps } = useAnalytics({ dateRange });
 
+  // Handle date range changes
+  const handleDateRangeChange = (newDateRange) => {
+    setDateRange(newDateRange);
+  };
+
   // Sample data processing for charts (replace with real data processing)
   const processSessionTrends = (overviewData) => {
     // Generate sample trend data based on current stats
-    const days = 30;
+    const fromDate = new Date(dateRange.from);
+    const toDate = new Date(dateRange.to);
+    const days = Math.ceil((toDate - fromDate) / (1000 * 60 * 60 * 24)) + 1;
     const baseValue = overviewData?.overview?.total_sessions || 0;
-    return Array.from({ length: days }, (_, i) => ({
-      date: format(subDays(new Date(), days - 1 - i), 'MMM dd'),
+    
+    return Array.from({ length: Math.min(days, 90) }, (_, i) => ({
+      date: format(new Date(fromDate.getTime() + i * 24 * 60 * 60 * 1000), 'MMM dd'),
       sessions: Math.max(0, Math.floor(baseValue / days * (0.5 + Math.random()))),
     }));
   };
@@ -43,17 +51,20 @@ const Dashboard = () => {
   };
 
   const processErrorRates = (overviewData) => {
-    // Generate sample error rate data
-    const days = 14;
+    // Generate sample error rate data based on date range
+    const fromDate = new Date(dateRange.from);
+    const toDate = new Date(dateRange.to);
+    const days = Math.ceil((toDate - fromDate) / (1000 * 60 * 60 * 24)) + 1;
     const baseErrorRate = overviewData?.overview?.error_rate || 0;
-    return Array.from({ length: days }, (_, i) => ({
-      date: format(subDays(new Date(), days - 1 - i), 'MMM dd'),
+    
+    // Show max 30 days for error rate chart
+    const chartDays = Math.min(days, 30);
+    const startDate = days > 30 ? subDays(toDate, 29) : fromDate;
+    
+    return Array.from({ length: chartDays }, (_, i) => ({
+      date: format(new Date(startDate.getTime() + i * 24 * 60 * 60 * 1000), 'MMM dd'),
       errorRate: Math.max(0, baseErrorRate * (0.5 + Math.random())),
     }));
-  };
-
-  const handleDateRangeChange = (newRange) => {
-    setDateRange(newRange);
   };
 
   const refreshData = () => {

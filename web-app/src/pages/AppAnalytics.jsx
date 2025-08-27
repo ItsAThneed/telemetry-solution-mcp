@@ -226,7 +226,7 @@ const AppAnalytics = () => {
                           {app.name}
                         </Link>
                         <div className="text-sm text-gray-500">
-                          Created {format(new Date(app.created), 'MMM dd, yyyy')}
+                          {app.created ? `Created ${format(new Date(app.created), 'MMM dd, yyyy')}` : 'Creation date unknown'}
                         </div>
                       </td>
                       <td>
