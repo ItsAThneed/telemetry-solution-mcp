@@ -58,7 +58,7 @@ const SessionDetail = () => {
         <StatCard
           title="Total Events"
           value={flow.data?.summary?.total_events || flow.data?.event_flow?.length || 0}
-          icon="📊"
+          icon="analytics"
           loading={flow.loading}
           error={flow.error}
         />
@@ -66,7 +66,7 @@ const SessionDetail = () => {
           title="Actions"
           value={flow.data?.summary?.actions_count || 
                  flow.data?.event_flow?.filter(e => e.type === 'action').length || 0}
-          icon="🎮"
+          icon="actions"
           loading={flow.loading}
           error={flow.error}
         />
@@ -74,14 +74,14 @@ const SessionDetail = () => {
           title="Errors"
           value={flow.data?.summary?.errors_count || 
                  flow.data?.event_flow?.filter(e => e.type === 'error').length || 0}
-          icon="⚠️"
+          icon="error"
           loading={flow.loading}
           error={flow.error}
         />
         <StatCard
           title="Duration"
           value={formatDuration(flow.data?.session?.duration_ms)}
-          icon="⏱️"
+          icon="duration"
           loading={flow.loading}
           error={flow.error}
         />

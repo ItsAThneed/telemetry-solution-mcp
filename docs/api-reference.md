@@ -1182,6 +1182,234 @@ See the integration guide and generated SDK documentation for implementation det
 
 ---
 
+## Dashboard Analytics Endpoints (Supabase Auth)
+
+These endpoints are used by the web dashboard and require Supabase authentication instead of API keys.
+
+### GET /api/v1/dashboard/analytics/overview
+
+Get overview analytics for the dashboard with date filtering.
+
+**Authentication**: Supabase Bearer Token
+
+**Query Parameters**:
+- `from` (optional): Start date in YYYY-MM-DD format
+- `to` (optional): End date in YYYY-MM-DD format
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "overview": {
+      "total_apps": 5,
+      "total_identities": 100,
+      "total_users": 50,
+      "total_sessions": 1000,
+      "total_actions": 5000,
+      "total_errors": 25,
+      "total_feedback": 10,
+      "error_rate": 2.5
+    }
+  }
+}
+```
+
+### GET /api/v1/dashboard/analytics/apps
+
+Get all apps with statistics for the dashboard.
+
+**Authentication**: Supabase Bearer Token
+
+**Query Parameters**:
+- `from` (optional): Start date in YYYY-MM-DD format
+- `to` (optional): End date in YYYY-MM-DD format
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "apps": [
+      {
+        "id": "app-uuid",
+        "name": "My App",
+        "created": "2024-01-01T00:00:00Z",
+        "statistics": {
+          "total_sessions": 100,
+          "unique_identities": 25,
+          "total_actions": 500,
+          "total_errors": 5,
+          "average_session_duration_ms": 300000,
+          "version_distribution": {
+            "1.0.0": 60,
+            "1.0.1": 40
+          },
+          "latest_session": "2024-03-01T12:00:00Z"
+        }
+      }
+    ]
+  }
+}
+```
+
+### GET /api/v1/dashboard/analytics/apps/:appId
+
+Get detailed analytics for a specific app.
+
+**Authentication**: Supabase Bearer Token
+
+**Path Parameters**:
+- `appId`: The UUID of the app
+
+**Query Parameters**:
+- `from` (optional): Start date in YYYY-MM-DD format
+- `to` (optional): End date in YYYY-MM-DD format
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "app": {
+      "id": "app-uuid",
+      "name": "My App"
+    },
+    "statistics": {
+      "total_sessions": 100,
+      "completed_sessions": 90,
+      "sessions_with_errors": 5,
+      "average_session_duration_ms": 300000,
+      "average_actions_per_session": 5,
+      "error_rate": 5.0
+    },
+    "sessions": [
+      {
+        "id": "session-uuid",
+        "app_name": "My App",
+        "app_version": "1.0.0",
+        "identity_id": "hardware-id",
+        "user_id": "user@example.com",
+        "started": "2024-03-01T12:00:00Z",
+        "ended": "2024-03-01T12:05:00Z",
+        "duration_ms": 300000,
+        "statistics": {
+          "actions_count": 10,
+          "errors_count": 0
+        }
+      }
+    ]
+  }
+}
+```
+
+### GET /api/v1/dashboard/analytics/identities/:identityId
+
+Get detailed analytics for a specific identity (hardware signature).
+
+**Authentication**: Supabase Bearer Token
+
+**Path Parameters**:
+- `identityId`: The hardware signature of the identity
+
+**Query Parameters**:
+- `from` (optional): Start date in YYYY-MM-DD format
+- `to` (optional): End date in YYYY-MM-DD format
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "identity": {
+      "id": "hardware-signature",
+      "createdAt": "2024-01-01T00:00:00Z"
+    },
+    "statistics": {
+      "totalApps": 3,
+      "totalSessions": 150,
+      "lastSessionDate": "2024-03-01T12:00:00Z"
+    },
+    "apps": [
+      {
+        "id": "app-uuid",
+        "name": "App Name",
+        "totalSessions": 50,
+        "lastSessionDate": "2024-03-01T12:00:00Z",
+        "totalActions": 250,
+        "lastSessionActions": 10
+      }
+    ]
+  }
+}
+```
+
+### GET /api/v1/dashboard/analytics/actions/flow/:sessionId
+
+Get the chronological flow of events in a session.
+
+**Authentication**: Supabase Bearer Token
+
+**Path Parameters**:
+- `sessionId`: The UUID of the session
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "session": {
+      "id": "session-uuid",
+      "app_id": "app-uuid",
+      "app_name": "My App",
+      "app_version": "1.0.0",
+      "identity_id": "hardware-id",
+      "user_id": "user@example.com",
+      "started": "2024-03-01T12:00:00Z",
+      "ended": "2024-03-01T12:05:00Z",
+      "duration_ms": 300000
+    },
+    "event_flow": [
+      {
+        "type": "session_start",
+        "timestamp": "2024-03-01T12:00:00Z",
+        "relative_ms": 0
+      },
+      {
+        "type": "action",
+        "timestamp": "2024-03-01T12:00:05Z",
+        "relative_ms": 5000,
+        "details": {
+          "category": "navigation",
+          "subcategory": "page_view",
+          "description": "Viewed home page"
+        }
+      },
+      {
+        "type": "error",
+        "timestamp": "2024-03-01T12:00:10Z",
+        "relative_ms": 10000,
+        "details": {
+          "description": "Network timeout"
+        }
+      },
+      {
+        "type": "session_end",
+        "timestamp": "2024-03-01T12:05:00Z",
+        "relative_ms": 300000
+      }
+    ],
+    "summary": {
+      "total_events": 4,
+      "actions_count": 1,
+      "errors_count": 1
+    }
+  }
+}
+```
+
+---
+
 ## Support and Contact
 
 - **API Issues**: Check server logs and error codes

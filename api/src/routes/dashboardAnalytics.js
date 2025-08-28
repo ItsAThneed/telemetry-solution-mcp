@@ -9,12 +9,10 @@
 
 const express = require('express');
 const router = express.Router();
-const { supabaseAuthMiddleware } = require('../middleware/supabaseAuth');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-// Apply Supabase authentication to all dashboard routes
-router.use(supabaseAuthMiddleware);
+// Note: Supabase authentication is already applied at the server level for all dashboard routes
 
 /**
  * GET /api/v1/dashboard/analytics/overview
@@ -1082,6 +1080,209 @@ router.get('/actions/flow/:sessionId', async (req, res, next) => {
     
     res.json(response);
   } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/dashboard/analytics/identities/:identityId
+ * 
+ * Get detailed analytics for a specific identity
+ */
+router.get('/identities/:identityId', async (req, res, next) => {
+  try {
+    const { identityId } = req.params;
+    const { from, to } = req.query;
+    
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`📊 Identity detail requested for: ${identityId} by ${req.user?.email}`);
+    }
+    
+    // Date filter for sessions
+    const sessionDateFilter = {};
+    if (from || to) {
+      sessionDateFilter.sessionStart = {};
+      if (from) {
+        const startDate = new Date(from);
+        startDate.setUTCHours(0, 0, 0, 0);
+        sessionDateFilter.sessionStart.gte = startDate;
+      }
+      if (to) {
+        const endDate = new Date(to);
+        endDate.setUTCHours(23, 59, 59, 999);
+        sessionDateFilter.sessionStart.lte = endDate;
+      }
+    }
+    
+    // Date filter for actions
+    const actionDateFilter = {};
+    if (from || to) {
+      actionDateFilter.timestamp = {};
+      if (from) {
+        const startDate = new Date(from);
+        startDate.setUTCHours(0, 0, 0, 0);
+        actionDateFilter.timestamp.gte = startDate;
+      }
+      if (to) {
+        const endDate = new Date(to);
+        endDate.setUTCHours(23, 59, 59, 999);
+        actionDateFilter.timestamp.lte = endDate;
+      }
+    }
+    
+    // Get identity with its IAU combinations and related data
+    // Support both full hardware signatures and partial ones (for URL shortening)
+    let identity;
+    
+    // First try exact match
+    identity = await prisma.identity.findUnique({
+      where: { hardwareSignature: identityId },
+      include: {
+        iauCombinations: {
+          include: {
+            app: true,
+            user: true,
+            sessions: {
+              where: sessionDateFilter,
+              orderBy: { sessionStart: 'desc' },
+              select: {
+                id: true,
+                sessionStart: true,
+                sessionEnd: true,
+                appVersion: true,
+                actions: {
+                  select: { id: true }
+                }
+              }
+            },
+            actions: {
+              where: actionDateFilter,
+              select: { id: true }
+            }
+          }
+        }
+      }
+    });
+    
+    // If no exact match found, try to find by partial hardware signature (starts with)
+    if (!identity) {
+      const identities = await prisma.identity.findMany({
+        where: {
+          hardwareSignature: {
+            startsWith: identityId
+          }
+        },
+        include: {
+          iauCombinations: {
+            include: {
+              app: true,
+              user: true,
+              sessions: {
+                where: sessionDateFilter,
+                orderBy: { sessionStart: 'desc' },
+                select: {
+                  id: true,
+                  sessionStart: true,
+                  sessionEnd: true,
+                  appVersion: true,
+                  actions: {
+                    select: { id: true }
+                  }
+                }
+              },
+              actions: {
+                where: actionDateFilter,
+                select: { id: true }
+              }
+            }
+          }
+        }
+      });
+      
+      // Use the first match if any found
+      if (identities.length > 0) {
+        identity = identities[0];
+        
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`📊 Found identity by partial signature: ${identity.hardwareSignature.substring(0, 12)}...`);
+        }
+      }
+    }
+    
+    if (!identity) {
+      return res.status(404).json({
+        success: false,
+        error: 'Identity not found'
+      });
+    }
+    
+    // Calculate overall statistics
+    const uniqueApps = new Set(identity.iauCombinations.map(iau => iau.appId));
+    const allSessions = identity.iauCombinations.flatMap(iau => iau.sessions);
+    const totalSessions = allSessions.length;
+    const lastSession = allSessions.length > 0 ? allSessions[0] : null;
+    
+    // Process per-app statistics
+    const appStats = {};
+    identity.iauCombinations.forEach(iau => {
+      const appId = iau.appId;
+      const appName = iau.app.appName;
+      
+      if (!appStats[appId]) {
+        appStats[appId] = {
+          id: appId,
+          name: appName,
+          totalSessions: 0,
+          lastSessionDate: null,
+          totalActions: 0,
+          lastSessionActions: 0
+        };
+      }
+      
+      // Add sessions for this IAU
+      appStats[appId].totalSessions += iau.sessions.length;
+      
+      // Track total actions for this IAU
+      appStats[appId].totalActions += iau.actions.length;
+      
+      // Find the most recent session for this app
+      if (iau.sessions.length > 0) {
+        const latestSession = iau.sessions[0]; // Already ordered by desc
+        if (!appStats[appId].lastSessionDate || 
+            new Date(latestSession.sessionStart) > new Date(appStats[appId].lastSessionDate)) {
+          appStats[appId].lastSessionDate = latestSession.sessionStart;
+          appStats[appId].lastSessionActions = latestSession.actions.length;
+        }
+      }
+    });
+    
+    // Convert app stats to array
+    const appsArray = Object.values(appStats).sort((a, b) => {
+      // Sort by last session date (most recent first)
+      if (!a.lastSessionDate) return 1;
+      if (!b.lastSessionDate) return -1;
+      return new Date(b.lastSessionDate) - new Date(a.lastSessionDate);
+    });
+    
+    const response = {
+      success: true,
+      data: {
+        identity: {
+          id: identity.hardwareSignature,
+          createdAt: identity.createdAt
+        },
+        statistics: {
+          totalApps: uniqueApps.size,
+          totalSessions: totalSessions,
+          lastSessionDate: lastSession ? lastSession.sessionStart : null
+        },
+        apps: appsArray
+      }
+    };
+    
+    res.json(response);
+  } catch (error) {
+    console.error('Error fetching identity details:', error);
     next(error);
   }
 });

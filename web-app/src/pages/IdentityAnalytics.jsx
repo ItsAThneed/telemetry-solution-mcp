@@ -5,6 +5,7 @@ import { useAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
 import { SkeletonTable } from '../components/LoadingSpinner';
+import Icon from '../components/Icon';
 
 const IdentityAnalytics = () => {
   const [dateRange, setDateRange] = useState({
@@ -168,7 +169,8 @@ const IdentityAnalytics = () => {
             disabled={sessionsData.loading || appsData.loading}
             className="btn-outline"
           >
-            🔄 Refresh
+            <Icon name="refresh" size={16} className="inline mr-1" />
+            Refresh
           </button>
         </div>
       </div>
@@ -215,7 +217,7 @@ const IdentityAnalytics = () => {
         <StatCard
           title="Total Identities"
           value={aggregateStats?.totalIdentities}
-          icon="👤"
+          icon="identity"
           loading={appsData.loading}
           error={appsData.error}
           colorScheme="blue"
@@ -223,7 +225,7 @@ const IdentityAnalytics = () => {
         <StatCard
           title="Total Sessions"
           value={aggregateStats?.totalSessions}
-          icon="🎯"
+          icon="target"
           loading={appsData.loading}
           error={appsData.error}
           colorScheme="green"
@@ -231,7 +233,7 @@ const IdentityAnalytics = () => {
         <StatCard
           title="Total Actions"
           value={aggregateStats?.totalActions}
-          icon="🎮"
+          icon="actions"
           loading={appsData.loading}
           error={appsData.error}
           colorScheme="purple"
@@ -239,7 +241,7 @@ const IdentityAnalytics = () => {
         <StatCard
           title="Avg Apps/Identity"
           value={aggregateStats?.avgAppsPerIdentity?.toFixed(1)}
-          icon="📱"
+          icon="apps"
           loading={appsData.loading}
           error={appsData.error}
           colorScheme="orange"
@@ -290,7 +292,9 @@ const IdentityAnalytics = () => {
           </div>
         ) : sortedIdentities.length === 0 ? (
           <div className="text-center py-8 text-gray-500">
-            <div className="text-4xl mb-2">👤</div>
+            <div className="flex justify-center mb-2">
+              <Icon name="identity" size={48} />
+            </div>
             <p>No identities found</p>
             <p className="text-sm">Identities will appear here once apps start logging telemetry</p>
           </div>
@@ -360,6 +364,10 @@ const IdentityAnalytics = () => {
                     <td>
                       <Link
                         to={`/identities/${identity.id}`}
+                        state={{
+                          from: 'identities',
+                          returnPath: '/identities'
+                        }}
                         className="btn-outline text-sm"
                       >
                         View Details

@@ -5,6 +5,7 @@ import { useAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
 import { SkeletonTable } from '../components/LoadingSpinner';
+import Icon from '../components/Icon';
 
 const AppAnalytics = () => {
   const [dateRange, setDateRange] = useState({
@@ -83,7 +84,8 @@ const AppAnalytics = () => {
             disabled={apps.loading}
             className="btn-outline"
           >
-            🔄 Refresh
+            <Icon name="refresh" size={16} className="inline mr-1" />
+            Refresh
           </button>
         </div>
       </div>
@@ -130,7 +132,7 @@ const AppAnalytics = () => {
         <StatCard
           title="Total Apps"
           value={aggregateStats?.totalApps}
-          icon="📱"
+          icon="apps"
           loading={apps.loading}
           error={apps.error}
           colorScheme="blue"
@@ -138,7 +140,7 @@ const AppAnalytics = () => {
         <StatCard
           title="Total Sessions"
           value={aggregateStats?.totalSessions}
-          icon="🎯"
+          icon="target"
           loading={apps.loading}
           error={apps.error}
           colorScheme="green"
@@ -146,7 +148,7 @@ const AppAnalytics = () => {
         <StatCard
           title="Active Identities"
           value={aggregateStats?.totalIdentities}
-          icon="👤"
+          icon="identity"
           loading={apps.loading}
           error={apps.error}
           colorScheme="purple"
@@ -154,7 +156,7 @@ const AppAnalytics = () => {
         <StatCard
           title="Total Errors"
           value={aggregateStats?.totalErrors}
-          icon="⚠️"
+          icon="error"
           loading={apps.loading}
           error={apps.error}
           colorScheme="red"
@@ -162,7 +164,7 @@ const AppAnalytics = () => {
         <StatCard
           title="Avg Session Duration"
           value={formatDuration(aggregateStats?.avgSessionDuration)}
-          icon="⏱️"
+          icon="duration"
           loading={apps.loading}
           error={apps.error}
           colorScheme="orange"
@@ -185,7 +187,9 @@ const AppAnalytics = () => {
           </div>
         ) : processedApps.length === 0 ? (
           <div className="text-center py-8 text-gray-500">
-            <div className="text-4xl mb-2">📱</div>
+            <div className="flex justify-center mb-2">
+              <Icon name="apps" size={48} />
+            </div>
             <p>No applications found</p>
             <p className="text-sm">Apps will appear here once they start logging telemetry</p>
           </div>
@@ -317,35 +321,6 @@ const AppAnalytics = () => {
         </div>
       )}
 
-      {/* Version Distribution */}
-      {processedApps.length > 0 && (
-        <div className="card">
-          <div className="card-header">
-            <h3 className="text-lg font-semibold">Version Distribution Across All Apps</h3>
-          </div>
-          
-          <Chart
-            type="pie"
-            data={(() => {
-              const allVersions = {};
-              processedApps.forEach(app => {
-                Object.entries(app.statistics.version_distribution || {}).forEach(([version, count]) => {
-                  allVersions[version] = (allVersions[version] || 0) + count;
-                });
-              });
-              return Object.entries(allVersions).map(([version, count]) => ({
-                name: version,
-                value: count
-              }));
-            })()}
-            xKey="name"
-            yKey="value"
-            height={350}
-            loading={apps.loading}
-            error={apps.error}
-          />
-        </div>
-      )}
     </div>
   );
 };

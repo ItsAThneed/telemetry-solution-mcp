@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { format } from 'date-fns';
+import Icon from './Icon';
 
 const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -83,23 +84,34 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
         return {
           color: 'bg-red-500',
           hoverColor: 'hover:bg-red-600',
-          icon: '⚠️',
+          icon: 'error',
           borderColor: 'border-red-300'
         };
       case 'feedback':
         return {
           color: 'bg-amber-500',
           hoverColor: 'hover:bg-amber-600',
-          icon: '💬',
+          icon: 'feedback',
           borderColor: 'border-amber-300'
         };
       case 'action':
         if (event.category && categoryColors[event.category]) {
           const colors = categoryColors[event.category];
+          // Use specific icon based on action category or subcategory
+          let actionIcon = 'actions'; // default action icon
+          
+          if (event.category === 'Navigation') {
+            actionIcon = 'search'; // use search as closest to navigation
+          } else if (event.category === 'UI') {
+            actionIcon = 'actions';
+          } else if (event.category === 'Data') {
+            actionIcon = 'analytics';
+          }
+          
           return {
             color: colors.bg,
             hoverColor: colors.hover,
-            icon: '🎮',
+            icon: actionIcon,
             borderColor: colors.border
           };
         }
@@ -107,14 +119,14 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
         return {
           color: 'bg-gray-500',
           hoverColor: 'hover:bg-gray-600',
-          icon: '🎮',
+          icon: 'actions',
           borderColor: 'border-gray-300'
         };
       default:
         return {
           color: 'bg-gray-500',
           hoverColor: 'hover:bg-gray-600',
-          icon: '📄',
+          icon: 'document',
           borderColor: 'border-gray-300'
         };
     }
@@ -188,7 +200,9 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
   if (error) {
     return (
       <div className="text-center py-8 text-red-600">
-        <div className="text-4xl mb-2">⚠️</div>
+        <div className="flex justify-center mb-2">
+          <Icon name="error" size={48} />
+        </div>
         <p>Error loading timeline</p>
         <p className="text-sm text-red-500">{error.message}</p>
       </div>
@@ -198,7 +212,9 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
   if (!events?.length) {
     return (
       <div className="text-center py-8 text-gray-500">
-        <div className="text-4xl mb-2">📊</div>
+        <div className="flex justify-center mb-2">
+          <Icon name="analytics" size={48} />
+        </div>
         <p>No events found for this session</p>
       </div>
     );
@@ -299,7 +315,7 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
                   </div>
                 ) : (
                   <div className={`w-10 h-6 ${getEventTypeInfo(selectedEvent, categoryColors).color} rounded flex items-center justify-center text-white`}>
-                    {getEventTypeInfo(selectedEvent, categoryColors).icon}
+                    <Icon name={getEventTypeInfo(selectedEvent, categoryColors).icon} size={16} />
                   </div>
                 )}
                 <div>
@@ -333,7 +349,7 @@ const TimelineViewer = ({ events, sessionDuration, sessionStart, loading, error 
             
             {selectedEvent.has_details && (
               <div className="text-xs text-gray-500 mt-2">
-                ℹ️ Additional error details available
+                <Icon name="info" size={16} className="inline mr-1" /> Additional error details available
               </div>
             )}
           </div>

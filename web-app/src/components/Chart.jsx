@@ -2,9 +2,10 @@ import React from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   BarChart, Bar, PieChart, Pie, Cell, ResponsiveContainer,
-  AreaChart, Area
+  AreaChart, Area, ScatterChart, Scatter
 } from 'recharts';
 import clsx from 'clsx';
+import Icon from './Icon';
 
 const defaultColors = [
   '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
@@ -40,7 +41,9 @@ const Chart = ({
       <div className={clsx('card bg-red-50 border-red-200', className)}>
         {title && <h3 className="card-header text-lg font-semibold text-red-800">{title}</h3>}
         <div className="text-center py-8 text-red-600">
-          <div className="text-4xl mb-2">📊</div>
+          <div className="flex justify-center mb-2">
+            <Icon name="nodata" size={48} />
+          </div>
           <p>Error loading chart data</p>
           <p className="text-sm text-red-500">{error.message}</p>
         </div>
@@ -53,7 +56,9 @@ const Chart = ({
       <div className={clsx('card', className)}>
         {title && <h3 className="card-header text-lg font-semibold">{title}</h3>}
         <div className="text-center py-8 text-gray-500">
-          <div className="text-4xl mb-2">📈</div>
+          <div className="flex justify-center mb-2">
+            <Icon name="trend" size={48} />
+          </div>
           <p>No data available</p>
         </div>
       </div>
@@ -72,17 +77,31 @@ const Chart = ({
         return (
           <LineChart {...commonProps}>
             {showGrid && <CartesianGrid strokeDasharray="3 3" />}
-            <XAxis dataKey={xKey} />
-            <YAxis />
-            <Tooltip />
+            <XAxis 
+              dataKey={xKey}
+              type={xKey === 'hour' ? 'number' : 'category'}
+              domain={xKey === 'hour' ? [0, 23] : undefined}
+              ticks={xKey === 'hour' ? Array.from({length: 24}, (_, i) => i) : undefined}
+              tickFormatter={config.xAxisTickFormatter}
+              tick={{ fontSize: 11 }}
+            />
+            <YAxis 
+              domain={[0, config.yMax || 'dataMax + 1']}
+              allowDecimals={false}
+              tick={{ fontSize: 11 }}
+            />
+            <Tooltip 
+              formatter={(value, name) => [value, name]}
+              labelFormatter={config.xAxisTickFormatter || ((label) => label)}
+            />
             {showLegend && <Legend />}
             <Line
-              type="monotone"
+              type={config.lineType || "monotone"}
               dataKey={yKey}
-              stroke={colors[0]}
-              strokeWidth={2}
-              dot={{ r: 4 }}
-              activeDot={{ r: 6 }}
+              stroke={config.hideLines ? 'none' : colors[0]}
+              strokeWidth={config.hideLines ? 0 : 2}
+              dot={{ r: config.dotSize || 4, fill: colors[0] }}
+              activeDot={{ r: (config.dotSize || 4) + 2 }}
             />
           </LineChart>
         );
@@ -136,6 +155,35 @@ const Chart = ({
             </Pie>
             <Tooltip />
           </PieChart>
+        );
+
+      case 'scatter':
+        return (
+          <ScatterChart {...commonProps}>
+            {showGrid && <CartesianGrid strokeDasharray="3 3" />}
+            <XAxis 
+              dataKey={xKey}
+              type="number"
+              domain={[0, 23]}
+              ticks={Array.from({length: 24}, (_, i) => i)}
+              tickFormatter={config.xAxisTickFormatter}
+            />
+            <YAxis 
+              type="number"
+              domain={[0, 'dataMax + 1']}
+            />
+            <Tooltip 
+              cursor={{ strokeDasharray: '3 3' }}
+              formatter={(value, name) => [value, name]}
+              labelFormatter={config.xAxisTickFormatter}
+            />
+            {showLegend && <Legend />}
+            <Scatter
+              name={config.scatterName || 'Sessions'}
+              data={data}
+              fill={colors[0]}
+            />
+          </ScatterChart>
         );
 
       default:

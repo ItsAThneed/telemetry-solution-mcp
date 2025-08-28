@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { SkeletonStat } from './LoadingSpinner';
+import Icon from './Icon';
 
 const StatCard = ({
   title,
@@ -22,7 +23,9 @@ const StatCard = ({
     return (
       <div className={clsx('card bg-red-50 border-red-200', className)}>
         <div className="text-center text-red-600">
-          <div className="text-2xl mb-2">⚠️</div>
+          <div className="flex justify-center mb-2">
+            <Icon name="error" size={32} />
+          </div>
           <p className="text-sm">Error loading data</p>
         </div>
       </div>
@@ -45,9 +48,9 @@ const StatCard = ({
   };
 
   const trendIcons = {
-    up: '↗️',
-    down: '↘️',
-    neutral: '→',
+    up: 'trending_up',
+    down: 'trending_down',  
+    neutral: '→', // Keep as text for now
   };
 
   const cardContent = (
@@ -63,14 +66,22 @@ const StatCard = ({
           )}
           {trend && trendValue && (
             <div className={clsx('flex items-center mt-2 text-sm', trendClasses[trend])}>
-              <span className="mr-1">{trendIcons[trend]}</span>
+              {trend === 'neutral' ? (
+                <span className="mr-1">→</span>
+              ) : (
+                <Icon name={trendIcons[trend]} size={16} className="mr-1" />
+              )}
               {trendValue}
             </div>
           )}
         </div>
         {icon && (
-          <div className={clsx('w-12 h-12 rounded-lg flex items-center justify-center text-xl', colorClasses[colorScheme])}>
-            {icon}
+          <div className={clsx('w-16 h-16 rounded-lg flex items-center justify-center', colorClasses[colorScheme])}>
+            {typeof icon === 'string' ? (
+              <Icon name={icon} size={40} />
+            ) : (
+              <span className="text-2xl">{icon}</span>
+            )}
           </div>
         )}
       </div>

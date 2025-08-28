@@ -5,6 +5,7 @@ import { useAppAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
 import { SkeletonTable } from '../components/LoadingSpinner';
+import Icon from '../components/Icon';
 
 const AppDetail = () => {
   const { appId } = useParams();
@@ -12,7 +13,9 @@ const AppDetail = () => {
     from: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
     to: format(new Date(), 'yyyy-MM-dd')
   });
-  const [sessionView, setSessionView] = useState('recent'); // recent, longest, errors
+  const [sessionFilter, setSessionFilter] = useState('all'); // all, errors
+  const [sortColumn, setSortColumn] = useState('started'); // started, duration, user, version, actions, errors, status
+  const [sortDirection, setSortDirection] = useState('desc'); // asc, desc
 
   const { sessions, actions } = useAppAnalytics(appId, { dateRange });
   
@@ -37,20 +40,79 @@ const AppDetail = () => {
     }));
   };
 
+  const handleSort = (column) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('desc');
+    }
+  };
+
   const processedSessions = React.useMemo(() => {
     if (hasApiError) return [];
-    const sessionData = processSessionsData(sessions.data?.data);
+    let sessionData = processSessionsData(sessions.data?.data);
     
-    switch (sessionView) {
-      case 'longest':
-        return [...sessionData].sort((a, b) => (b.duration_ms || 0) - (a.duration_ms || 0));
-      case 'errors':
-        return [...sessionData].filter(s => s.statistics.errors_count > 0);
-      case 'recent':
-      default:
-        return sessionData;
+    // Apply filter
+    if (sessionFilter === 'errors') {
+      sessionData = sessionData.filter(s => s.statistics.errors_count > 0);
     }
-  }, [sessions.data, sessionView, hasApiError]);
+    
+    // Apply sorting
+    const sorted = [...sessionData].sort((a, b) => {
+      let aVal, bVal;
+      
+      switch (sortColumn) {
+        case 'started':
+          aVal = new Date(a.started).getTime();
+          bVal = new Date(b.started).getTime();
+          break;
+        case 'duration':
+          aVal = a.duration_ms || 0;
+          bVal = b.duration_ms || 0;
+          break;
+        case 'user':
+          aVal = a.user_id || '';
+          bVal = b.user_id || '';
+          break;
+        case 'version':
+          aVal = a.app_version || '';
+          bVal = b.app_version || '';
+          break;
+        case 'actions':
+          aVal = a.statistics.actions_count || 0;
+          bVal = b.statistics.actions_count || 0;
+          break;
+        case 'errors':
+          aVal = a.statistics.errors_count || 0;
+          bVal = b.statistics.errors_count || 0;
+          break;
+        case 'status':
+          aVal = a.status || '';
+          bVal = b.status || '';
+          break;
+        default:
+          aVal = new Date(a.started).getTime();
+          bVal = new Date(b.started).getTime();
+      }
+      
+      if (sortDirection === 'asc') {
+        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+      } else {
+        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
+      }
+    });
+    
+    return sorted;
+  }, [sessions.data, sessionFilter, sortColumn, sortDirection, hasApiError]);
+
+  // Extract app name from first session
+  const appName = React.useMemo(() => {
+    if (hasApiError || !sessions.data?.data?.sessions || sessions.data.data.sessions.length === 0) {
+      return null;
+    }
+    return sessions.data.data.sessions[0].app_name;
+  }, [sessions.data, hasApiError]);
 
   const sessionStats = React.useMemo(() => {
     if (!sessions.data?.data?.sessions) return null;
@@ -78,13 +140,40 @@ const AppDetail = () => {
     }));
   };
 
-  const processHourlyChart = (actionsData) => {
-    if (!actionsData?.hourly_distribution) return [];
-    return actionsData.hourly_distribution.map(hour => ({
-      hour: `${hour.hour}:00`,
-      count: hour.count,
-    }));
+  const formatHourLabel = (hour) => {
+    if (hour === 0) return '12 AM';
+    if (hour === 12) return '12 PM';
+    if (hour < 12) return `${hour} AM`;
+    return `${hour - 12} PM`;
   };
+  
+  // Get server timezone (you can adjust this based on your server configuration)
+  const getServerTimezone = () => {
+    // This is a placeholder - you should get this from your server configuration
+    const offset = new Date().getTimezoneOffset() / -60;
+    const sign = offset >= 0 ? '+' : '';
+    return `GMT${sign}${offset}`;
+  };
+
+  const processHourlyChart = React.useMemo(() => {
+    if (!sessions.data?.data?.sessions) {
+      return [];
+    }
+    
+    // Initialize hours array with all 24 hours
+    const hourlyData = Array.from({ length: 24 }, (_, i) => ({
+      hour: i,
+      sessions: 0
+    }));
+    
+    // Count sessions by hour
+    sessions.data.data.sessions.forEach(session => {
+      const startHour = new Date(session.started).getHours();
+      hourlyData[startHour].sessions++;
+    });
+    
+    return hourlyData;
+  }, [sessions.data]);
 
   // Show message if API endpoints are not available
   if (hasApiError) {
@@ -140,7 +229,8 @@ const AppDetail = () => {
             disabled={sessions.loading || actions.loading}
             className="btn-outline"
           >
-            🔄 Refresh
+            <Icon name="refresh" size={16} className="mr-1" />
+            Refresh
           </button>
         </div>
       </div>
@@ -170,7 +260,7 @@ const AppDetail = () => {
         <StatCard
           title="Total Sessions"
           value={sessionStats?.total}
-          icon="🎯"
+          icon="target"
           loading={sessions.loading}
           error={sessions.error}
           colorScheme="blue"
@@ -179,7 +269,7 @@ const AppDetail = () => {
           title="Avg Duration"
           value={formatDuration(sessionStats?.avgDuration)}
           subtitle="per session"
-          icon="⏱️"
+          icon="duration"
           loading={sessions.loading}
           error={sessions.error}
           colorScheme="green"
@@ -188,7 +278,7 @@ const AppDetail = () => {
           title="Total Actions"
           value={actions.data?.data?.total_actions}
           subtitle={`~${actions.data?.data?.average_actions_per_session?.toFixed(1)} per session`}
-          icon="🎮"
+          icon="actions"
           loading={actions.loading}
           error={actions.error}
           colorScheme="purple"
@@ -200,7 +290,7 @@ const AppDetail = () => {
             '0%'
           }
           subtitle={`${sessionStats?.withErrors || 0} sessions with errors`}
-          icon="⚠️"
+          icon="error"
           loading={sessions.loading}
           error={sessions.error}
           colorScheme={
@@ -226,14 +316,21 @@ const AppDetail = () => {
 
       {/* Usage by Hour Chart */}
       <Chart
-        type="bar"
-        data={processHourlyChart(actions.data?.data)}
+        type="line"
+        data={processHourlyChart}
         xKey="hour"
-        yKey="count"
-        title="Usage by Hour of Day"
+        yKey="sessions"
+        title={`App Usage by Hour of Day (tracked at server time ${getServerTimezone()})`}
         height={300}
-        loading={actions.loading}
-        error={actions.error}
+        loading={sessions.loading}
+        error={sessions.error}
+        showLegend={false}
+        config={{ 
+          xAxisTickFormatter: formatHourLabel,
+          dotSize: 6,
+          hideLines: true,
+          yMax: Math.max(...processHourlyChart.map(h => h.sessions)) + 1
+        }}
       />
 
 
@@ -242,14 +339,13 @@ const AppDetail = () => {
         <div className="card-header flex items-center justify-between">
           <h3 className="text-lg font-semibold">Sessions</h3>
           <div className="flex items-center space-x-2">
-            <label className="text-sm font-medium text-gray-700">View:</label>
+            <label className="text-sm font-medium text-gray-700">Filter:</label>
             <select
-              value={sessionView}
-              onChange={(e) => setSessionView(e.target.value)}
+              value={sessionFilter}
+              onChange={(e) => setSessionFilter(e.target.value)}
               className="select text-sm"
             >
-              <option value="recent">Most Recent</option>
-              <option value="longest">Longest Duration</option>
+              <option value="all">All</option>
               <option value="errors">With Errors</option>
             </select>
           </div>
@@ -259,16 +355,20 @@ const AppDetail = () => {
           <SkeletonTable rows={10} cols={7} />
         ) : sessions.error ? (
           <div className="text-center py-8 text-red-600">
-            <div className="text-4xl mb-2">⚠️</div>
+            <div className="flex justify-center mb-2">
+              <Icon name="warning" size={48} />
+            </div>
             <p>Error loading sessions data</p>
             <p className="text-sm text-red-500">{sessions.error.message}</p>
           </div>
         ) : processedSessions.length === 0 ? (
           <div className="text-center py-8 text-gray-500">
-            <div className="text-4xl mb-2">🎯</div>
+            <div className="flex justify-center mb-2">
+              <Icon name="target" size={48} />
+            </div>
             <p>No sessions found</p>
             <p className="text-sm">
-              {sessionView === 'errors' ? 'No sessions with errors in this period' : 'Sessions will appear here once users interact with the app'}
+              {sessionFilter === 'errors' ? 'No sessions with errors in this period' : 'Sessions will appear here once users interact with the app'}
             </p>
           </div>
         ) : (
@@ -276,13 +376,49 @@ const AppDetail = () => {
             <table className="table-auto">
               <thead>
                 <tr>
-                  <th>Session</th>
-                  <th>Started</th>
-                  <th>Duration</th>
-                  <th>User</th>
-                  <th>Actions</th>
-                  <th>Errors</th>
-                  <th>Status</th>
+                  <th>Session ID</th>
+                  <th 
+                    onClick={() => handleSort('version')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Version {sortColumn === 'version' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('started')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Started {sortColumn === 'started' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('duration')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Duration {sortColumn === 'duration' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('user')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    User {sortColumn === 'user' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('actions')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Actions {sortColumn === 'actions' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('errors')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Errors {sortColumn === 'errors' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th 
+                    onClick={() => handleSort('status')}
+                    className="cursor-pointer hover:bg-gray-50"
+                  >
+                    Status {sortColumn === 'status' && (sortDirection === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th>Details</th>
                 </tr>
               </thead>
@@ -293,9 +429,9 @@ const AppDetail = () => {
                       <div className="font-mono text-sm">
                         {session.id.substring(0, 8)}...
                       </div>
-                      <div className="text-xs text-gray-500">
-                        v{session.app_version}
-                      </div>
+                    </td>
+                    <td>
+                      <span className="font-medium">v{session.app_version}</span>
                     </td>
                     <td>
                       <div className="text-sm">{session.started_formatted}</div>
@@ -310,6 +446,11 @@ const AppDetail = () => {
                       {session.user_id ? (
                         <Link
                           to={`/identities/${session.identity_id}`}
+                          state={{
+                            from: 'app-detail',
+                            appName: appName || `App ${appId.substring(0, 8)}...`,
+                            returnPath: `/apps/${appId}`
+                          }}
                           className="text-primary-600 hover:text-primary-700"
                         >
                           {session.user_id.length > 12 

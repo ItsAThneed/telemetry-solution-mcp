@@ -102,21 +102,36 @@ export class AnalyticsService {
     const { start_date, end_date } = dateRange;
 
     try {
-      // Validate identity exists
-      const identity = await prisma.identity.findUnique({
-        where: { id: identityId },
-        select: { id: true, hardwareSignature: true, createdAt: true }
-      });
+      // Validate identity exists - support both UUID and hardware signature
+      let identity;
+      let identityIdToUse;
+      
+      // Check if identityId is a UUID (contains hyphens) or hardware signature
+      if (identityId.includes('-')) {
+        // UUID format
+        identity = await prisma.identity.findUnique({
+          where: { id: identityId },
+          select: { id: true, hardwareSignature: true, createdAt: true }
+        });
+        identityIdToUse = identityId;
+      } else {
+        // Hardware signature format
+        identity = await prisma.identity.findUnique({
+          where: { hardwareSignature: identityId },
+          select: { id: true, hardwareSignature: true, createdAt: true }
+        });
+        identityIdToUse = identity?.id;
+      }
 
       if (!identity) {
-        throw new Error(`Identity with ID ${identityId} not found`);
+        throw new Error(`Identity with identifier ${identityId} not found`);
       }
 
       // Get all IAU combinations for this identity
       const iauCombinations = await prisma.iauCombination.findMany({
-        where: { identityId },
+        where: { identityId: identityIdToUse },
         include: {
-          app: { select: { appName: true } },
+          app: { select: { id: true, appName: true } },
           user: { select: { externalId: true } }
         }
       });
@@ -129,19 +144,22 @@ export class AnalyticsService {
       };
 
       // Session patterns
-      behavior.sessionPatterns = await this.getUserSessionPatterns(prisma, identityId, start_date, end_date);
+      behavior.sessionPatterns = await this.getUserSessionPatterns(prisma, identityIdToUse, start_date, end_date);
 
       // Action sequences
-      behavior.actionSequences = await this.getUserActionSequences(prisma, identityId, start_date, end_date);
+      behavior.actionSequences = await this.getUserActionSequences(prisma, identityIdToUse, start_date, end_date);
 
       // App usage patterns
-      behavior.appUsage = await this.getUserAppUsage(prisma, identityId, start_date, end_date);
+      behavior.appUsage = await this.getUserAppUsage(prisma, identityIdToUse, start_date, end_date);
 
       // Error patterns
-      behavior.errorPatterns = await this.getUserErrorPatterns(prisma, identityId, start_date, end_date);
+      behavior.errorPatterns = await this.getUserErrorPatterns(prisma, identityIdToUse, start_date, end_date);
 
       // Usage trends over time
-      behavior.usageTrends = await this.getUserUsageTrends(prisma, identityId, start_date, end_date);
+      behavior.usageTrends = await this.getUserUsageTrends(prisma, identityIdToUse, start_date, end_date);
+
+      // Add detailed app information for compatibility with dashboard
+      behavior.detailedApps = await this.getDetailedAppUsage(prisma, identityIdToUse, start_date, end_date);
 
       this.logger.info('User behavior analysis completed successfully', { identityId });
       return behavior;
@@ -898,5 +916,92 @@ export class AnalyticsService {
     `;
     
     return result;
+  }
+
+  /**
+   * Get detailed app usage for an identity (dashboard compatibility)
+   */
+  async getDetailedAppUsage(prisma, identityId, startDate, endDate) {
+    try {
+      // Get IAU combinations for this identity
+      const iauCombinations = await prisma.iauCombination.findMany({
+        where: { identityId },
+        include: {
+          app: true,
+          sessions: {
+            where: {
+              sessionStart: {
+                gte: new Date(startDate),
+                lte: new Date(endDate)
+              }
+            },
+            orderBy: { sessionStart: 'desc' },
+            select: {
+              id: true,
+              sessionStart: true,
+              sessionEnd: true,
+              appVersion: true,
+              actions: {
+                select: { id: true }
+              }
+            }
+          },
+          actions: {
+            where: {
+              timestamp: {
+                gte: new Date(startDate),
+                lte: new Date(endDate)
+              }
+            },
+            select: { id: true }
+          }
+        }
+      });
+
+      // Process per-app statistics (similar to dashboard endpoint)
+      const appStats = {};
+      iauCombinations.forEach(iau => {
+        const appId = iau.appId;
+        const appName = iau.app.appName;
+        
+        if (!appStats[appId]) {
+          appStats[appId] = {
+            id: appId,
+            name: appName,
+            totalSessions: 0,
+            lastSessionDate: null,
+            totalActions: 0,
+            lastSessionActions: 0
+          };
+        }
+        
+        // Add sessions for this IAU
+        appStats[appId].totalSessions += iau.sessions.length;
+        
+        // Track total actions for this IAU
+        appStats[appId].totalActions += iau.actions.length;
+        
+        // Find the most recent session for this app
+        if (iau.sessions.length > 0) {
+          const latestSession = iau.sessions[0]; // Already ordered by desc
+          if (!appStats[appId].lastSessionDate || 
+              new Date(latestSession.sessionStart) > new Date(appStats[appId].lastSessionDate)) {
+            appStats[appId].lastSessionDate = latestSession.sessionStart;
+            appStats[appId].lastSessionActions = latestSession.actions.length;
+          }
+        }
+      });
+      
+      // Convert to array and sort by last session date
+      return Object.values(appStats).sort((a, b) => {
+        if (!a.lastSessionDate) return 1;
+        if (!b.lastSessionDate) return -1;
+        return new Date(b.lastSessionDate) - new Date(a.lastSessionDate);
+      });
+      
+    } catch (error) {
+      this.logger.error('Failed to get detailed app usage:', error);
+      throw error;
+    }
   }
 }

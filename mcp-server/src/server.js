@@ -137,14 +137,13 @@ class TelemetryMCPServer {
         },
         {
           name: 'query_user_behavior',
-          description: 'Analyze user behavior patterns for a specific identity including session patterns, action sequences, and usage trends',
+          description: 'Analyze user behavior patterns for a specific identity (supports both UUID and hardware signature) including session patterns, action sequences, usage trends, and detailed app usage',
           inputSchema: {
             type: 'object',
             properties: {
               identity_id: {
                 type: 'string',
-                description: 'The UUID of the identity to analyze behavior for',
-                pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                description: 'The UUID or hardware signature of the identity to analyze behavior for'
               },
               date_range: {
                 type: 'object',

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
 import clsx from 'clsx';
+import Icon from './Icon';
 
 const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -36,31 +37,31 @@ const Layout = ({ children }) => {
     {
       name: 'Dashboard',
       href: '/dashboard',
-      icon: '📊',
+      icon: 'analytics',
       description: 'Overview and key metrics'
     },
     {
       name: 'Apps',
       href: '/apps',
-      icon: '📱',
+      icon: 'apps',
       description: 'Application analytics'
     },
     {
       name: 'Identities',
       href: '/identities',
-      icon: '👤',
+      icon: 'identity',
       description: 'Device and user analytics'
     },
     {
       name: 'Errors',
       href: '/errors',
-      icon: '⚠️',
+      icon: 'error',
       description: 'Error logs and feedback'
     },
     {
       name: 'Settings',
       href: '/settings',
-      icon: '⚙️',
+      icon: 'settings',
       description: 'Dashboard settings'
     }
   ];
@@ -122,10 +123,10 @@ const Layout = ({ children }) => {
                   )
                 }
               >
-                <span className="text-lg mr-3">{item.icon}</span>
+                <span className="mr-3"><Icon name={item.icon} size={24} /></span>
                 <div className="flex-1">
-                  <div>{item.name}</div>
-                  <div className="text-xs text-gray-500 group-hover:text-gray-700">
+                  <div className="text-xl">{item.name}</div>
+                  <div className="text-base text-gray-500 group-hover:text-gray-700">
                     {item.description}
                   </div>
                 </div>

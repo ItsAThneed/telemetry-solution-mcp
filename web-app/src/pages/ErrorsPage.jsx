@@ -3,6 +3,7 @@ import { format, subDays } from 'date-fns';
 import { useAnalytics } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
 import { SkeletonTable } from '../components/LoadingSpinner';
+import Icon from '../components/Icon';
 
 const ErrorsPage = () => {
   const [activeTab, setActiveTab] = useState('application'); // application | user-feedback
@@ -66,7 +67,7 @@ const ErrorsPage = () => {
         <StatCard
           title="Application Errors"
           value={applicationErrors.data?.data?.pagination?.total}
-          icon="🐛"
+          icon="bug"
           loading={applicationErrors.loading}
           error={applicationErrors.error}
           colorScheme="red"
@@ -74,7 +75,7 @@ const ErrorsPage = () => {
         <StatCard
           title="User Feedback"
           value={userFeedback.data?.data?.pagination?.total}
-          icon="💬"
+          icon="feedback"
           loading={userFeedback.loading}
           error={userFeedback.error}
           colorScheme="blue"
@@ -85,7 +86,7 @@ const ErrorsPage = () => {
             (applicationErrors.data?.data?.pagination?.total || 0) + 
             (userFeedback.data?.data?.pagination?.total || 0)
           }
-          icon="⚠️"
+          icon="error"
           loading={applicationErrors.loading || userFeedback.loading}
           colorScheme="orange"
         />
@@ -123,13 +124,17 @@ const ErrorsPage = () => {
             <SkeletonTable rows={10} cols={5} />
           ) : currentData.error ? (
             <div className="text-center py-8 text-red-600">
-              <div className="text-4xl mb-2">⚠️</div>
+              <div className="flex justify-center mb-2">
+                <Icon name="warning" size={48} />
+              </div>
               <p>Error loading data</p>
               <p className="text-sm text-red-500">{currentData.error.message}</p>
             </div>
           ) : !currentData.data?.data?.[activeTab === 'application' ? 'errors' : 'feedback']?.length ? (
             <div className="text-center py-8 text-gray-500">
-              <div className="text-4xl mb-2">{activeTab === 'application' ? '🐛' : '💬'}</div>
+              <div className="flex justify-center mb-2">
+                <Icon name={activeTab === 'application' ? 'bug' : 'feedback'} size={48} />
+              </div>
               <p>No {activeTab === 'application' ? 'application errors' : 'user feedback'} found</p>
               <p className="text-sm">Data will appear here when apps log errors or users submit feedback</p>
             </div>
