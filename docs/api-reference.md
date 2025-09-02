@@ -1410,6 +1410,210 @@ Get the chronological flow of events in a session.
 
 ---
 
+## Additional Dashboard Analytics Endpoints
+
+### Get All Identities
+
+**GET** `/dashboard/analytics/identities`
+
+Retrieve all identities with their session counts and activity data.
+
+**Authentication**: Supabase Bearer Token
+
+**Query Parameters**:
+- `from` (optional): Start date (ISO format)
+- `to` (optional): End date (ISO format)
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "identities": [
+      {
+        "identity_id": "hardware-signature-abc123",
+        "session_count": 5,
+        "total_actions": 150,
+        "last_activity": "2024-03-01T14:30:00Z",
+        "apps_used": ["App 1", "App 2"]
+      }
+    ]
+  }
+}
+```
+
+### Get App Sessions
+
+**GET** `/dashboard/analytics/apps/{appId}/sessions`
+
+Retrieve all sessions for a specific app.
+
+**Authentication**: Supabase Bearer Token
+
+**Path Parameters**:
+- `appId`: The UUID of the app
+
+**Query Parameters**:
+- `from` (optional): Start date (ISO format)
+- `to` (optional): End date (ISO format)
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "sessions": [
+      {
+        "id": "session-uuid",
+        "identity_id": "hardware-signature",
+        "user_id": "user@example.com",
+        "session_start": "2024-03-01T12:00:00Z",
+        "session_end": "2024-03-01T12:05:00Z",
+        "duration_ms": 300000,
+        "app_version": "1.0.0"
+      }
+    ]
+  }
+}
+```
+
+### Get App Actions
+
+**GET** `/dashboard/analytics/apps/{appId}/actions`
+
+Retrieve all actions for a specific app.
+
+**Authentication**: Supabase Bearer Token
+
+**Path Parameters**:
+- `appId`: The UUID of the app
+
+**Query Parameters**:
+- `from` (optional): Start date (ISO format)
+- `to` (optional): End date (ISO format)
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "actions": [
+      {
+        "id": "action-uuid",
+        "session_id": "session-uuid",
+        "category": "navigation",
+        "subcategory": "page_view",
+        "data_type": "text",
+        "data_value": "home_page",
+        "data_description": "User viewed home page",
+        "timestamp": "2024-03-01T12:00:05Z",
+        "identity_id": "hardware-signature",
+        "user_id": "user@example.com"
+      }
+    ]
+  }
+}
+```
+
+### Get Application Errors (Paginated)
+
+**GET** `/dashboard/analytics/errors`
+
+Retrieve application errors with pagination support.
+
+**Authentication**: Supabase Bearer Token
+
+**Query Parameters**:
+- `page` (optional): Page number (default: 1)
+- `limit` (optional): Items per page (default: 50, max: 100)
+- `from` (optional): Start date (ISO format)
+- `to` (optional): End date (ISO format)
+- `app_id` (optional): Filter by specific app UUID
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "errors": [
+      {
+        "id": "error-uuid",
+        "description": "Network timeout occurred",
+        "category": "Error",
+        "timestamp": "2024-03-01T12:00:10Z",
+        "has_supporting_data": true,
+        "app_name": "My App",
+        "user_id": "user@example.com",
+        "session_id": "session-uuid",
+        "session_start": "2024-03-01T12:00:00Z",
+        "identity_signature": "hardware-signature-abc123..."
+      }
+    ],
+    "pagination": {
+      "current_page": 1,
+      "total_pages": 25,
+      "total": 1250,
+      "limit": 50
+    }
+  }
+}
+```
+
+### Get User Feedback (Paginated)
+
+**GET** `/dashboard/analytics/feedback`
+
+Retrieve user feedback with pagination support.
+
+**Authentication**: Supabase Bearer Token
+
+**Query Parameters**:
+- `page` (optional): Page number (default: 1)
+- `limit` (optional): Items per page (default: 50, max: 100)
+- `from` (optional): Start date (ISO format)
+- `to` (optional): End date (ISO format)
+- `app_id` (optional): Filter by specific app UUID
+
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "feedback": [
+      {
+        "id": "feedback-uuid",
+        "description": "The app is great but could use dark mode",
+        "category": "Feedback",
+        "timestamp": "2024-03-01T12:00:15Z",
+        "app_name": "My App",
+        "user_id": "user@example.com",
+        "session_id": "session-uuid",
+        "session_start": "2024-03-01T12:00:00Z",
+        "identity_signature": "hardware-signature-abc123..."
+      }
+    ],
+    "pagination": {
+      "current_page": 1,
+      "total_pages": 10,
+      "total": 500,
+      "limit": 50
+    }
+  }
+}
+```
+
+**Error Response Format**:
+All endpoints return errors in this format:
+```json
+{
+  "success": false,
+  "error": "Error message",
+  "details": "Detailed error information (development only)"
+}
+```
+
+---
+
 ## Support and Contact
 
 - **API Issues**: Check server logs and error codes
