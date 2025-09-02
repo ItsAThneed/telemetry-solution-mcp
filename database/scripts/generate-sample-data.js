@@ -253,6 +253,11 @@ async function generateSampleData() {
       // Get the IAU for this session
       const sessionIau = iauRecords.find(i => i.id === session.iauId);
       
+      // Generate a timestamp within the session duration
+      const sessionStart = new Date(session.sessionStart);
+      const sessionEnd = new Date(session.sessionEnd || session.sessionStart);
+      const actionTimestamp = faker.date.between({ from: sessionStart, to: sessionEnd });
+      
       await prisma.action.create({
         data: {
           iauId: session.iauId,
@@ -261,7 +266,8 @@ async function generateSampleData() {
           subcategory: subcategory,
           dataType: dataType,
           dataValue: dataValue,
-          dataDescription: dataDescription
+          dataDescription: dataDescription,
+          timestamp: actionTimestamp
         }
       });
       
@@ -292,6 +298,11 @@ async function generateSampleData() {
       const errorType = faker.helpers.arrayElement(errorTypes);
       const message = faker.helpers.arrayElement(errorType.messages);
       
+      // Generate a timestamp within the session duration
+      const sessionStart = new Date(session.sessionStart);
+      const sessionEnd = new Date(session.sessionEnd || session.sessionStart);
+      const errorTimestamp = faker.date.between({ from: sessionStart, to: sessionEnd });
+      
       await prisma.applicationError.create({
         data: {
           iauId: session.iauId,
@@ -299,7 +310,8 @@ async function generateSampleData() {
           errorDescription: `${errorType.type}: ${message}`,
           supportingData: faker.datatype.boolean({ probability: 0.7 }) ? 
             `Error: ${message}\n    at ${faker.system.filePath()}: ${faker.number.int({ min: 1, max: 500 })}:${faker.number.int({ min: 1, max: 100 })}\nBrowser: ${faker.helpers.arrayElement(['Chrome 120', 'Firefox 119', 'Safari 17'])}\nURL: ${faker.internet.url()}` : 
-            null
+            null,
+          timestamp: errorTimestamp
         }
       });
       
@@ -340,12 +352,18 @@ async function generateSampleData() {
       }
     }
     
+    // Generate a timestamp within the session duration
+    const sessionStart = new Date(session.sessionStart);
+    const sessionEnd = new Date(session.sessionEnd || session.sessionStart);
+    const feedbackTimestamp = faker.date.between({ from: sessionStart, to: sessionEnd });
+    
     await prisma.userFeedback.create({
       data: {
         iauId: session.iauId,
         sessionId: session.id,
         category: category,
-        description: description
+        description: description,
+        timestamp: feedbackTimestamp
       }
     });
     

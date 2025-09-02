@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
-import { format, subDays } from 'date-fns';
+import { format } from 'date-fns';
 import { useIdentityAnalytics } from '../hooks/useAnalytics';
-import { useDateRangeInput } from '../hooks/useDateRangeInput';
 import StatCard from '../components/StatCard';
-import DateRangeInput from '../components/DateRangeInput';
 import { SkeletonTable } from '../components/LoadingSpinner';
 import Icon from '../components/Icon';
 
@@ -12,15 +10,9 @@ const IdentityDetail = () => {
   const { identityId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const {
-    inputValues,
-    dateRange,
-    dateValidation,
-    handleDateInputChange
-  } = useDateRangeInput({ defaultDays: 30 });
   const [sortBy, setSortBy] = useState('lastSession'); // lastSession, sessions, actions
 
-  const { identity, refresh } = useIdentityAnalytics(identityId, { dateRange });
+  const { identity, refresh } = useIdentityAnalytics(identityId);
 
   // Determine breadcrumb based on location state or referrer
   const getBreadcrumb = () => {
@@ -66,6 +58,18 @@ const IdentityDetail = () => {
     
     const apps = [...identity.data.data.apps];
     
+    // Debug logging to see the data structure
+    console.log('🔍 Identity Detail Apps Data:', apps);
+    apps.forEach((app, index) => {
+      console.log(`   App ${index}: ${app.name}`, {
+        totalSessions: app.totalSessions,
+        lastSessionId: app.lastSessionId,
+        lastSessionDate: app.lastSessionDate,
+        totalActions: app.totalActions,
+        totalErrors: app.totalErrors
+      });
+    });
+    
     switch (sortBy) {
       case 'sessions':
         return apps.sort((a, b) => b.totalSessions - a.totalSessions);
@@ -98,19 +102,7 @@ const IdentityDetail = () => {
             Detailed insights for identity: {identityId}
           </p>
         </div>
-      </div>
-
-      {/* Date Range Filter */}
-      <div className="bg-white p-4 rounded-lg border shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <DateRangeInput
-            inputValues={inputValues}
-            dateValidation={dateValidation}
-            handleDateInputChange={handleDateInputChange}
-            variant="columns"
-            inline={true}
-            showLabel={false}
-          />
+        <div className="mt-4 sm:mt-0 flex space-x-3">
           <button
             onClick={refresh}
             disabled={identity.loading}
@@ -119,6 +111,22 @@ const IdentityDetail = () => {
             <Icon name="refresh" size={16} className="inline mr-1" />
             Refresh
           </button>
+        </div>
+      </div>
+
+      {/* Sort Controls */}
+      <div className="bg-white p-4 rounded-lg border shadow-sm">
+        <div className="flex items-center gap-2">
+          <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Sort by:</label>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="select text-sm flex-1"
+          >
+            <option value="lastSession">Last Session</option>
+            <option value="sessions">Total Sessions</option>
+            <option value="actions">Total Actions</option>
+          </select>
         </div>
       </div>
 
@@ -155,24 +163,12 @@ const IdentityDetail = () => {
 
       {/* Apps Table */}
       <div className="card">
-        <div className="card-header flex items-center justify-between">
+        <div className="card-header">
           <h3 className="text-lg font-semibold">App Usage Details</h3>
-          <div className="flex items-center space-x-2">
-            <label className="text-sm font-medium text-gray-700">Sort by:</label>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="select text-sm"
-            >
-              <option value="lastSession">Last Session</option>
-              <option value="sessions">Total Sessions</option>
-              <option value="actions">Total Actions</option>
-            </select>
-          </div>
         </div>
 
         {identity.loading ? (
-          <SkeletonTable rows={5} cols={4} />
+          <SkeletonTable rows={5} cols={8} />
         ) : identity.error ? (
           <div className="text-center py-8 text-red-600">
             <div className="flex justify-center mb-2">
@@ -196,9 +192,12 @@ const IdentityDetail = () => {
                 <tr>
                   <th>App Name</th>
                   <th>Total Sessions</th>
-                  <th>Last Session</th>
                   <th>Total Actions</th>
+                  <th>Total Errors</th>
+                  <th>Last Session</th>
                   <th>Actions in Last Session</th>
+                  <th>Errors in Last Session</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -216,19 +215,43 @@ const IdentityDetail = () => {
                       <span className="font-medium">{app.totalSessions}</span>
                     </td>
                     <td>
+                      <span className="font-medium">{app.totalActions}</span>
+                    </td>
+                    <td>
+                      <span className="font-medium">{app.totalErrors || 0}</span>
+                    </td>
+                    <td>
                       <div className="text-sm">
                         {formatDateTime(app.lastSessionDate)}
                       </div>
                     </td>
                     <td>
                       <span className="badge badge-primary">
-                        {app.totalActions}
+                        {app.lastSessionActions || 0}
                       </span>
                     </td>
                     <td>
-                      <span className="badge badge-secondary">
-                        {app.lastSessionActions}
+                      <span className="badge badge-red">
+                        {app.lastSessionErrors || 0}
                       </span>
+                    </td>
+                    <td>
+                      {app.lastSessionId ? (
+                        <Link
+                          to={`/sessions/${app.lastSessionId}`}
+                          state={{
+                            from: 'identity-detail',
+                            identityId: identityId,
+                            returnPath: `/identities/${identityId}`,
+                            returnLabel: `Identity: ${identityId.substring(0, 8)}...`
+                          }}
+                          className="btn-outline text-sm"
+                        >
+                          View Last Session
+                        </Link>
+                      ) : (
+                        <span className="text-gray-400 text-sm">No sessions</span>
+                      )}
                     </td>
                   </tr>
                 ))}

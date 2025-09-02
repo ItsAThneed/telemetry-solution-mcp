@@ -19,64 +19,27 @@ const IdentityAnalytics = () => {
   const [sortBy, setSortBy] = useState('latest_activity');
 
   // Use the useAnalytics hook to get data
-  const { overview, apps, loading, error } = useAnalytics({ dateRange });
-  
-  // Create compatibility objects for the existing code
-  const sessionsData = {
-    data: overview,
-    loading: loading,
-    error: error
-  };
-  
-  const appsData = {
-    data: apps,
-    loading: loading,
-    error: error
-  };
+  const { identities, apps } = useAnalytics({ dateRange });
 
-  // Process identity data from sessions and apps
+  // Process identity data from API
   const processIdentityData = React.useMemo(() => {
-    if (!appsData.data?.data?.apps) return [];
+    if (!identities.data?.data?.identities) return [];
     
-    const identityMap = new Map();
-    
-    // Process each app's IAU combinations to build identity profiles
-    appsData.data.data.apps.forEach(app => {
-      // Note: This is mock processing since we don't have direct identity data
-      // In a real implementation, you'd have an identity-specific endpoint
-      for (let i = 0; i < app.statistics.unique_identities; i++) {
-        const mockIdentityId = `identity-${app.id}-${i}`;
-        
-        if (!identityMap.has(mockIdentityId)) {
-          identityMap.set(mockIdentityId, {
-            id: mockIdentityId,
-            hardware_signature: `device-${mockIdentityId.substring(0, 8)}...`,
-            apps_used: [],
-            total_sessions: 0,
-            total_actions: 0,
-            total_errors: 0,
-            first_seen: new Date(Date.now() - Math.random() * 90 * 24 * 60 * 60 * 1000),
-            latest_activity: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000),
-          });
-        }
-        
-        const identity = identityMap.get(mockIdentityId);
-        identity.apps_used.push({
-          app_id: app.id,
-          app_name: app.name,
-          sessions: Math.ceil(app.statistics.total_sessions / app.statistics.unique_identities),
-          actions: Math.ceil(app.statistics.total_actions / app.statistics.unique_identities),
-          errors: Math.ceil(app.statistics.total_errors / app.statistics.unique_identities),
-        });
-        
-        identity.total_sessions += Math.ceil(app.statistics.total_sessions / app.statistics.unique_identities);
-        identity.total_actions += Math.ceil(app.statistics.total_actions / app.statistics.unique_identities);
-        identity.total_errors += Math.ceil(app.statistics.total_errors / app.statistics.unique_identities);
-      }
-    });
-    
-    return Array.from(identityMap.values());
-  }, [appsData.data]);
+    return identities.data.data.identities.map(identity => ({
+      id: identity.id,
+      hardware_signature: identity.hardware_signature,
+      apps_used: identity.statistics.apps_list.map(appName => ({
+        app_name: appName
+      })),
+      total_sessions: identity.statistics.total_sessions,
+      total_actions: identity.statistics.total_actions,
+      total_errors: identity.statistics.total_errors,
+      first_seen: identity.created_at,
+      latest_activity: identity.latest_activity,
+      apps_count: identity.statistics.apps_used,
+      users_count: identity.statistics.users_associated
+    }));
+  }, [identities.data]);
 
   const sortedIdentities = React.useMemo(() => {
     const identities = [...processIdentityData];
@@ -114,24 +77,9 @@ const IdentityAnalytics = () => {
     };
   }, [sortedIdentities]);
 
-  const processAppUsageChart = () => {
-    const appUsage = {};
-    sortedIdentities.forEach(identity => {
-      identity.apps_used.forEach(app => {
-        appUsage[app.app_name] = (appUsage[app.app_name] || 0) + 1;
-      });
-    });
-    
-    return Object.entries(appUsage)
-      .sort(([,a], [,b]) => b - a)
-      .slice(0, 10)
-      .map(([name, count]) => ({
-        name: name.length > 15 ? name.substring(0, 15) + '...' : name,
-        value: count,
-      }));
-  };
+  // Removed processAppUsageChart as we're no longer showing that chart
 
-  const processActivityDistribution = () => {
+  const processActivityDistribution = React.useMemo(() => {
     const distribution = {
       'High (>50 sessions)': 0,
       'Medium (10-50 sessions)': 0,
@@ -152,7 +100,7 @@ const IdentityAnalytics = () => {
     });
     
     return Object.entries(distribution).map(([name, value]) => ({ name, value }));
-  };
+  }, [sortedIdentities]);
 
   return (
     <div className="space-y-6">
@@ -166,11 +114,8 @@ const IdentityAnalytics = () => {
         </div>
         <div className="mt-4 sm:mt-0 flex space-x-3">
           <button
-            onClick={() => {
-              sessionsData.execute();
-              appsData.execute();
-            }}
-            disabled={sessionsData.loading || appsData.loading}
+            onClick={() => identities.execute()}
+            disabled={identities.loading}
             className="btn-outline"
           >
             <Icon name="refresh" size={16} className="inline mr-1" />
@@ -180,31 +125,28 @@ const IdentityAnalytics = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-4 rounded-lg border shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <DateRangeInput
-            inputValues={inputValues}
-            dateValidation={dateValidation}
-            handleDateInputChange={handleDateInputChange}
-            variant="columns"
-            inline={true}
-            showLabel={false}
-          />
-          
-          <div className="flex items-center gap-2">
-            <label className="text-sm font-medium text-gray-700">Sort by:</label>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="select text-sm"
-            >
-              <option value="latest_activity">Latest Activity</option>
-              <option value="apps">Apps Used</option>
-              <option value="sessions">Session Count</option>
-              <option value="actions">Action Count</option>
-              <option value="first_seen">First Seen</option>
-            </select>
-          </div>
+      <div className="bg-white p-4 rounded-lg border shadow-sm space-y-4">
+        <DateRangeInput
+          inputValues={inputValues}
+          dateValidation={dateValidation}
+          handleDateInputChange={handleDateInputChange}
+          variant="columns"
+          showLabel={false}
+        />
+        
+        <div className="flex items-center gap-2">
+          <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Sort by:</label>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="select text-sm"
+          >
+            <option value="latest_activity">Latest Activity</option>
+            <option value="apps">Apps Used</option>
+            <option value="sessions">Session Count</option>
+            <option value="actions">Action Count</option>
+            <option value="first_seen">First Seen</option>
+          </select>
         </div>
       </div>
 
@@ -214,58 +156,47 @@ const IdentityAnalytics = () => {
           title="Total Identities"
           value={aggregateStats?.totalIdentities}
           icon="identity"
-          loading={appsData.loading}
-          error={appsData.error}
+          loading={identities.loading}
+          error={identities.error}
           colorScheme="blue"
         />
         <StatCard
           title="Total Sessions"
           value={aggregateStats?.totalSessions}
           icon="target"
-          loading={appsData.loading}
-          error={appsData.error}
+          loading={identities.loading}
+          error={identities.error}
           colorScheme="green"
         />
         <StatCard
           title="Total Actions"
           value={aggregateStats?.totalActions}
           icon="actions"
-          loading={appsData.loading}
-          error={appsData.error}
+          loading={identities.loading}
+          error={identities.error}
           colorScheme="purple"
         />
         <StatCard
           title="Avg Apps/Identity"
           value={aggregateStats?.avgAppsPerIdentity?.toFixed(1)}
           icon="apps"
-          loading={appsData.loading}
-          error={appsData.error}
+          loading={identities.loading}
+          error={identities.error}
           colorScheme="orange"
         />
       </div>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Chart
-          type="bar"
-          data={processAppUsageChart()}
-          xKey="name"
-          yKey="value"
-          title="Most Used Apps by Identity Count"
-          height={300}
-          loading={appsData.loading}
-          error={appsData.error}
-        />
-
+      {/* Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-1 gap-6">
         <Chart
           type="pie"
-          data={processActivityDistribution()}
+          data={processActivityDistribution.filter(item => item.value > 0)}
           xKey="name"
           yKey="value"
           title="Identity Activity Distribution"
           height={300}
-          loading={appsData.loading}
-          error={appsData.error}
+          loading={identities.loading}
+          error={identities.error}
         />
       </div>
 
@@ -278,13 +209,13 @@ const IdentityAnalytics = () => {
           </p>
         </div>
 
-        {appsData.loading ? (
+        {identities.loading ? (
           <SkeletonTable rows={10} cols={7} />
-        ) : appsData.error ? (
+        ) : identities.error ? (
           <div className="text-center py-8 text-red-600">
             <div className="text-4xl mb-2">⚠️</div>
             <p>Error loading identity data</p>
-            <p className="text-sm text-red-500">{appsData.error.message}</p>
+            <p className="text-sm text-red-500">{identities.error.message}</p>
           </div>
         ) : sortedIdentities.length === 0 ? (
           <div className="text-center py-8 text-gray-500">
@@ -300,11 +231,10 @@ const IdentityAnalytics = () => {
               <thead>
                 <tr>
                   <th>Identity</th>
-                  <th>Apps Used</th>
+                  <th>Number of Apps Used</th>
                   <th>Total Sessions</th>
                   <th>Total Actions</th>
                   <th>Errors</th>
-                  <th>First Seen</th>
                   <th>Latest Activity</th>
                   <th>Actions</th>
                 </tr>
@@ -316,12 +246,9 @@ const IdentityAnalytics = () => {
                       <div className="font-mono text-sm">
                         {identity.hardware_signature}
                       </div>
-                      <div className="text-xs text-gray-500">
-                        {identity.id.substring(0, 8)}...
-                      </div>
                     </td>
                     <td>
-                      <div className="font-medium">{identity.apps_used.length}</div>
+                      <div className="font-medium">{identity.apps_count || identity.apps_used.length}</div>
                       {identity.apps_used.length > 0 && (
                         <div className="text-sm text-gray-500">
                           {identity.apps_used[0].app_name}
@@ -346,15 +273,10 @@ const IdentityAnalytics = () => {
                     </td>
                     <td>
                       <div className="text-sm">
-                        {format(identity.first_seen, 'MMM dd, yyyy')}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="text-sm">
-                        {format(identity.latest_activity, 'MMM dd, HH:mm')}
+                        {format(new Date(identity.latest_activity), 'MMM dd, HH:mm')}
                       </div>
                       <div className="text-xs text-gray-500">
-                        {format(identity.latest_activity, 'yyyy')}
+                        {format(new Date(identity.latest_activity), 'yyyy')}
                       </div>
                     </td>
                     <td>

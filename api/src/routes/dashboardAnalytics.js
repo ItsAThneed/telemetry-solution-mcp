@@ -297,7 +297,7 @@ router.get('/apps', async (req, res, next) => {
       
       const iauIds = iauCombinations.map(iau => iau.id);
       
-      const [sessionCount, actionCount, errorCount, activeIdentitiesCount] = await Promise.all([
+      const [sessionCount, actionCount, errorCount, activeIdentitiesCount, sessionsWithErrorsCount] = await Promise.all([
         prisma.session.count({
           where: {
             iauId: { in: iauIds },
@@ -327,8 +327,30 @@ router.get('/apps', async (req, res, next) => {
               }
             }
           }
+        }),
+        // Count sessions that have at least one error
+        prisma.session.count({
+          where: {
+            iauId: { in: iauIds },
+            ...sessionDateFilter,
+            applicationErrors: {
+              some: {
+                ...generalDateFilter
+              }
+            }
+          }
         })
       ]);
+      
+      // Debug logging for health calculation
+      console.log(`\n🔍 App: ${app.appName} Health Calculation:`, {
+        sessionCount,
+        sessionsWithErrorsCount,
+        errorCount,
+        healthRate: sessionsWithErrorsCount > 0 && sessionCount > 0 
+          ? ((sessionsWithErrorsCount / sessionCount) * 100).toFixed(2) + '%'
+          : '0%'
+      });
       
       const userCount = iauCombinations.filter(iau => iau.userId).length;
       
@@ -348,11 +370,41 @@ router.get('/apps', async (req, res, next) => {
       // Calculate statistics
       const totalSessions = appSessions.length;
       const completedSessions = appSessions.filter(s => s.sessionEnd).length;
+      
+      // Debug logging for duration calculation
+      console.log(`\n🔍 App: ${app.appName} Duration Calculation:`, {
+        totalSessions,
+        completedSessions,
+        sessionsCount: sessionCount,
+        appSessionsLength: appSessions.length
+      });
+      
+      if (completedSessions > 0) {
+        const sessionDurations = appSessions
+          .filter(s => s.sessionEnd)
+          .map(s => {
+            const duration = new Date(s.sessionEnd) - new Date(s.sessionStart);
+            console.log(`   Session: ${s.sessionStart} -> ${s.sessionEnd} = ${duration}ms (${Math.floor(duration/1000)}s)`);
+            return duration;
+          });
+        
+        const totalDuration = sessionDurations.reduce((sum, d) => sum + d, 0);
+        console.log(`   Total duration: ${totalDuration}ms, Average: ${Math.round(totalDuration / completedSessions)}ms`);
+      }
+      
       const avgDuration = completedSessions > 0
         ? appSessions
             .filter(s => s.sessionEnd)
             .reduce((sum, s) => sum + (new Date(s.sessionEnd) - new Date(s.sessionStart)), 0) / completedSessions
         : 0;
+      
+      // Get latest session date
+      const latestSession = appSessions.length > 0 
+        ? appSessions.reduce((latest, session) => {
+            const sessionDate = new Date(session.sessionStart);
+            return sessionDate > latest ? sessionDate : latest;
+          }, new Date(appSessions[0].sessionStart))
+        : null;
       
       // Get version distribution
       const versionCounts = {};
@@ -362,7 +414,8 @@ router.get('/apps', async (req, res, next) => {
         }
       });
       
-      return {
+      
+      const appResult = {
         id: app.id,
         name: app.appName,
         created: app.createdAt,
@@ -372,12 +425,24 @@ router.get('/apps', async (req, res, next) => {
           total_sessions: sessionCount,
           total_actions: actionCount,
           total_errors: errorCount,
+          sessions_with_errors: sessionsWithErrorsCount,
           unique_identities: activeIdentitiesCount,
           avg_session_duration: Math.round(avgDuration),
+          average_session_duration_ms: Math.round(avgDuration), // Add this for frontend compatibility
+          latest_session: latestSession ? latestSession.toISOString() : null,
           completion_rate: totalSessions > 0 ? parseFloat((completedSessions / totalSessions * 100).toFixed(2)) : 0,
           version_distribution: versionCounts
         }
       };
+      
+      // Debug log the final result for this app
+      console.log(`\n📦 Final result for ${app.appName}:`, {
+        sessions_with_errors: appResult.statistics.sessions_with_errors,
+        average_session_duration_ms: appResult.statistics.average_session_duration_ms,
+        avg_session_duration: appResult.statistics.avg_session_duration
+      });
+      
+      return appResult;
     }));
     
     const response = {
@@ -1196,6 +1261,152 @@ router.get('/actions/flow/:sessionId', async (req, res, next) => {
 });
 
 /**
+ * GET /api/v1/dashboard/analytics/identities
+ * 
+ * Get list of all identities with their statistics
+ */
+router.get('/identities', async (req, res, next) => {
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`📊 Dashboard identities analytics requested by: ${req.user?.email}`);
+    }
+    
+    // Parse date parameters
+    const { from, to } = req.query;
+    const sessionDateFilter = {};
+    const generalDateFilter = {};
+    
+    if (from || to) {
+      sessionDateFilter.sessionStart = {};
+      generalDateFilter.timestamp = {};
+      
+      if (from) {
+        const startDate = new Date(from);
+        startDate.setUTCHours(0, 0, 0, 0);
+        sessionDateFilter.sessionStart.gte = startDate;
+        generalDateFilter.timestamp.gte = startDate;
+      }
+      if (to) {
+        const endDate = new Date(to);
+        endDate.setUTCHours(23, 59, 59, 999);
+        sessionDateFilter.sessionStart.lte = endDate;
+        generalDateFilter.timestamp.lte = endDate;
+      }
+    }
+    
+    // Get all identities with their IAU combinations
+    const identities = await prisma.identity.findMany({
+      include: {
+        iauCombinations: {
+          include: {
+            app: {
+              select: {
+                id: true,
+                appName: true
+              }
+            },
+            user: {
+              select: {
+                id: true,
+                externalId: true
+              }
+            },
+            _count: {
+              select: {
+                sessions: true,
+                actions: true,
+                applicationErrors: true
+              }
+            }
+          }
+        }
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+    
+    // Process each identity to calculate statistics
+    const identitiesWithStats = await Promise.all(identities.map(async (identity) => {
+      const iauIds = identity.iauCombinations.map(iau => iau.id);
+      
+      // Get sessions for this identity in date range
+      const sessions = await prisma.session.findMany({
+        where: {
+          iauId: { in: iauIds },
+          ...sessionDateFilter
+        },
+        select: {
+          sessionStart: true,
+          sessionEnd: true
+        },
+        orderBy: {
+          sessionStart: 'desc'
+        },
+        take: 1
+      });
+      
+      const latestActivity = sessions.length > 0 ? sessions[0].sessionStart : identity.createdAt;
+      
+      // Count totals
+      const [totalSessions, totalActions, totalErrors] = await Promise.all([
+        prisma.session.count({
+          where: {
+            iauId: { in: iauIds },
+            ...sessionDateFilter
+          }
+        }),
+        prisma.action.count({
+          where: {
+            iauId: { in: iauIds },
+            ...generalDateFilter
+          }
+        }),
+        prisma.applicationError.count({
+          where: {
+            iauId: { in: iauIds },
+            ...generalDateFilter
+          }
+        })
+      ]);
+      
+      // Get unique apps used
+      const appsUsed = [...new Set(identity.iauCombinations.map(iau => iau.app.appName))];
+      const usersAssociated = [...new Set(identity.iauCombinations.filter(iau => iau.user).map(iau => iau.user.externalId))];
+      
+      return {
+        id: identity.id,
+        hardware_signature: identity.hardwareSignature.substring(0, 12) + '...',
+        created_at: identity.createdAt,
+        latest_activity: latestActivity,
+        statistics: {
+          total_sessions: totalSessions,
+          total_actions: totalActions,
+          total_errors: totalErrors,
+          apps_used: appsUsed.length,
+          apps_list: appsUsed,
+          users_associated: usersAssociated.length,
+          users_list: usersAssociated
+        }
+      };
+    }));
+    
+    const response = {
+      success: true,
+      data: {
+        identities: identitiesWithStats,
+        total: identitiesWithStats.length,
+        date_range: { from, to }
+      }
+    };
+    
+    res.json(response);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
  * GET /api/v1/dashboard/analytics/identities/:identityId
  * 
  * Get detailed analytics for a specific identity
@@ -1242,12 +1453,12 @@ router.get('/identities/:identityId', async (req, res, next) => {
     }
     
     // Get identity with its IAU combinations and related data
-    // Support both full hardware signatures and partial ones (for URL shortening)
+    // Support UUID, full hardware signatures, and partial hardware signatures
     let identity;
     
-    // First try exact match
+    // First try UUID match (most common from the identity list)
     identity = await prisma.identity.findUnique({
-      where: { hardwareSignature: identityId },
+      where: { id: identityId },
       include: {
         iauCombinations: {
           include: {
@@ -1275,7 +1486,42 @@ router.get('/identities/:identityId', async (req, res, next) => {
       }
     });
     
-    // If no exact match found, try to find by partial hardware signature (starts with)
+    // If no UUID match found, try exact hardware signature match
+    if (!identity) {
+      identity = await prisma.identity.findUnique({
+        where: { hardwareSignature: identityId },
+        include: {
+          iauCombinations: {
+            include: {
+              app: true,
+              user: true,
+              sessions: {
+                where: sessionDateFilter,
+                orderBy: { sessionStart: 'desc' },
+                select: {
+                  id: true,
+                  sessionStart: true,
+                  sessionEnd: true,
+                  appVersion: true,
+                  actions: {
+                    select: { id: true }
+                  },
+                  applicationErrors: {
+                    select: { id: true }
+                  }
+                }
+              },
+              actions: {
+                where: actionDateFilter,
+                select: { id: true }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // If still no match found, try to find by partial hardware signature (starts with)
     if (!identity) {
       const identities = await prisma.identity.findMany({
         where: {
@@ -1297,6 +1543,9 @@ router.get('/identities/:identityId', async (req, res, next) => {
                   sessionEnd: true,
                   appVersion: true,
                   actions: {
+                    select: { id: true }
+                  },
+                  applicationErrors: {
                     select: { id: true }
                   }
                 }
@@ -1335,7 +1584,9 @@ router.get('/identities/:identityId', async (req, res, next) => {
     
     // Process per-app statistics
     const appStats = {};
-    identity.iauCombinations.forEach(iau => {
+    
+    // Use Promise.all to handle async operations properly
+    await Promise.all(identity.iauCombinations.map(async (iau) => {
       const appId = iau.appId;
       const appName = iau.app.appName;
       
@@ -1344,9 +1595,12 @@ router.get('/identities/:identityId', async (req, res, next) => {
           id: appId,
           name: appName,
           totalSessions: 0,
-          lastSessionDate: null,
           totalActions: 0,
-          lastSessionActions: 0
+          totalErrors: 0,
+          lastSessionDate: null,
+          lastSessionId: null,
+          lastSessionActions: 0,
+          lastSessionErrors: 0
         };
       }
       
@@ -1356,16 +1610,31 @@ router.get('/identities/:identityId', async (req, res, next) => {
       // Track total actions for this IAU
       appStats[appId].totalActions += iau.actions.length;
       
+      // Count total errors for this IAU from application_errors table
+      const iauApplicationErrors = await prisma.applicationError.count({
+        where: {
+          iauId: iau.id,
+          ...actionDateFilter
+        }
+      });
+      appStats[appId].totalErrors += iauApplicationErrors;
+      
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`   IAU ${iau.id} for app ${appName}: ${iauApplicationErrors} errors`);
+      }
+      
       // Find the most recent session for this app
       if (iau.sessions.length > 0) {
         const latestSession = iau.sessions[0]; // Already ordered by desc
         if (!appStats[appId].lastSessionDate || 
             new Date(latestSession.sessionStart) > new Date(appStats[appId].lastSessionDate)) {
           appStats[appId].lastSessionDate = latestSession.sessionStart;
+          appStats[appId].lastSessionId = latestSession.id;
           appStats[appId].lastSessionActions = latestSession.actions.length;
+          appStats[appId].lastSessionErrors = latestSession.applicationErrors?.length || 0;
         }
       }
-    });
+    }));
     
     // Convert app stats to array
     const appsArray = Object.values(appStats).sort((a, b) => {
@@ -1374,6 +1643,22 @@ router.get('/identities/:identityId', async (req, res, next) => {
       if (!b.lastSessionDate) return -1;
       return new Date(b.lastSessionDate) - new Date(a.lastSessionDate);
     });
+    
+    // Debug logging for the processed app stats
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`📋 Processed ${appsArray.length} apps for identity:`, identityId);
+      appsArray.forEach((app, index) => {
+        console.log(`   App ${index}: ${app.name}`, {
+          totalSessions: app.totalSessions,
+          lastSessionId: app.lastSessionId,
+          lastSessionDate: app.lastSessionDate,
+          totalActions: app.totalActions,
+          totalErrors: app.totalErrors,
+          lastSessionActions: app.lastSessionActions,
+          lastSessionErrors: app.lastSessionErrors
+        });
+      });
+    }
     
     const response = {
       success: true,
@@ -1394,6 +1679,219 @@ router.get('/identities/:identityId', async (req, res, next) => {
     res.json(response);
   } catch (error) {
     console.error('Error fetching identity details:', error);
+    next(error);
+  }
+});
+
+// GET /dashboard/analytics/errors - Get application errors list
+router.get('/errors', async (req, res, next) => {
+  try {
+    const { page = 1, limit = 50, from, to, app_id } = req.query;
+    const offset = (page - 1) * parseInt(limit);
+
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`📊 Dashboard errors requested by: ${req.user?.email || 'Unknown'}`);
+    }
+
+    // Build date filter
+    let dateFilter = {};
+    if (from || to) {
+      dateFilter.timestamp = {};
+      if (from) {
+        const startDate = new Date(from);
+        startDate.setUTCHours(0, 0, 0, 0);
+        dateFilter.timestamp.gte = startDate;
+      }
+      if (to) {
+        const endDate = new Date(to);
+        endDate.setUTCHours(23, 59, 59, 999);
+        dateFilter.timestamp.lte = endDate;
+      }
+    }
+
+    // Build app filter
+    let appFilter = {};
+    if (app_id) {
+      appFilter = {
+        iauCombination: {
+          appId: app_id
+        }
+      };
+    }
+
+    // Get errors with pagination
+    const [errors, total] = await Promise.all([
+      prisma.applicationError.findMany({
+        where: {
+          ...dateFilter,
+          ...appFilter
+        },
+        include: {
+          iauCombination: {
+            include: {
+              app: {
+                select: { appName: true }
+              },
+              user: {
+                select: { id: true, externalId: true }
+              },
+              identity: {
+                select: { hardwareSignature: true }
+              }
+            }
+          },
+          session: {
+            select: { id: true, sessionStart: true }
+          }
+        },
+        orderBy: { timestamp: 'desc' },
+        skip: offset,
+        take: parseInt(limit)
+      }),
+      prisma.applicationError.count({
+        where: {
+          ...dateFilter,
+          ...appFilter
+        }
+      })
+    ]);
+
+    // Format errors for frontend
+    const formattedErrors = errors.map(error => ({
+      id: error.id,
+      description: error.errorDescription,
+      category: 'Error', // Static value since no category in table
+      subcategory: null, // Not available in this table
+      timestamp: error.timestamp,
+      has_supporting_data: !!(error.supportingData),
+      app_name: error.iauCombination.app.appName,
+      user_id: error.iauCombination.user?.externalId || null,
+      identity_signature: error.iauCombination.identity.hardwareSignature.substring(0, 12),
+      session_id: error.session?.id,
+      session_start: error.session?.sessionStart
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        errors: formattedErrors,
+        pagination: {
+          page: parseInt(page),
+          limit: parseInt(limit),
+          total,
+          pages: Math.ceil(total / parseInt(limit))
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('Error fetching errors:', error);
+    next(error);
+  }
+});
+
+// GET /dashboard/analytics/feedback - Get user feedback list  
+router.get('/feedback', async (req, res, next) => {
+  try {
+    const { page = 1, limit = 50, from, to, app_id } = req.query;
+    const offset = (page - 1) * parseInt(limit);
+
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`📊 Dashboard feedback requested by: ${req.user?.email || 'Unknown'}`);
+    }
+
+    // Build date filter
+    let dateFilter = {};
+    if (from || to) {
+      dateFilter.timestamp = {};
+      if (from) {
+        const startDate = new Date(from);
+        startDate.setUTCHours(0, 0, 0, 0);
+        dateFilter.timestamp.gte = startDate;
+      }
+      if (to) {
+        const endDate = new Date(to);
+        endDate.setUTCHours(23, 59, 59, 999);
+        dateFilter.timestamp.lte = endDate;
+      }
+    }
+
+    // Build app filter
+    let appFilter = {};
+    if (app_id) {
+      appFilter = {
+        iauCombination: {
+          appId: app_id
+        }
+      };
+    }
+
+    // Get feedback with pagination
+    const [feedback, total] = await Promise.all([
+      prisma.userFeedback.findMany({
+        where: {
+          ...dateFilter,
+          ...appFilter
+        },
+        include: {
+          iauCombination: {
+            include: {
+              app: {
+                select: { appName: true }
+              },
+              user: {
+                select: { id: true, externalId: true }
+              },
+              identity: {
+                select: { hardwareSignature: true }
+              }
+            }
+          },
+          session: {
+            select: { id: true, sessionStart: true }
+          }
+        },
+        orderBy: { timestamp: 'desc' },
+        skip: offset,
+        take: parseInt(limit)
+      }),
+      prisma.userFeedback.count({
+        where: {
+          ...dateFilter,
+          ...appFilter
+        }
+      })
+    ]);
+
+    // Format feedback for frontend
+    const formattedFeedback = feedback.map(item => ({
+      id: item.id,
+      description: item.description,
+      category: item.category,
+      subcategory: item.subcategory,
+      timestamp: item.timestamp,
+      app_name: item.iauCombination.app.appName,
+      user_id: item.iauCombination.user?.externalId || null,
+      identity_signature: item.iauCombination.identity.hardwareSignature.substring(0, 12),
+      session_id: item.session?.id,
+      session_start: item.session?.sessionStart
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        feedback: formattedFeedback,
+        pagination: {
+          page: parseInt(page),
+          limit: parseInt(limit),
+          total,
+          pages: Math.ceil(total / parseInt(limit))
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('Error fetching feedback:', error);
     next(error);
   }
 });

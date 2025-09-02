@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { format, subDays } from 'date-fns';
-import { useAppAnalytics } from '../hooks/useAnalytics';
+import { useAppAnalytics, useAnalytics } from '../hooks/useAnalytics';
 import { useDateRangeInput } from '../hooks/useDateRangeInput';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
@@ -22,6 +22,7 @@ const AppDetail = () => {
   const [sortDirection, setSortDirection] = useState('desc'); // asc, desc
 
   const { sessions, actions } = useAppAnalytics(appId, { dateRange });
+  const { apps } = useAnalytics(); // Get apps data to find the app name
   
   // Check if we have API errors (endpoints not implemented)
   const hasApiError = sessions.error?.message?.includes('Internal server error') || 
@@ -110,13 +111,21 @@ const AppDetail = () => {
     return sorted;
   }, [sessions.data, sessionFilter, sortColumn, sortDirection, hasApiError]);
 
-  // Extract app name from first session
+  // Extract app name from apps list or sessions
   const appName = React.useMemo(() => {
-    if (hasApiError || !sessions.data?.data?.sessions || sessions.data.data.sessions.length === 0) {
-      return null;
+    // First try to get from apps list
+    if (apps.data?.data?.apps) {
+      const app = apps.data.data.apps.find(a => a.id === appId);
+      if (app) return app.name;
     }
-    return sessions.data.data.sessions[0].app_name;
-  }, [sessions.data, hasApiError]);
+    
+    // Fallback to sessions data
+    if (!hasApiError && sessions.data?.data?.sessions && sessions.data.data.sessions.length > 0) {
+      return sessions.data.data.sessions[0].app_name;
+    }
+    
+    return null;
+  }, [apps.data, sessions.data, hasApiError, appId]);
 
   const sessionStats = React.useMemo(() => {
     if (!sessions.data?.data?.sessions) return null;
@@ -221,7 +230,7 @@ const AppDetail = () => {
             App Analytics
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Detailed insights for application ID: {appId}
+            Detailed insights for application: {appName || `ID: ${appId}`}
           </p>
         </div>
         <div className="mt-4 sm:mt-0 flex space-x-3">

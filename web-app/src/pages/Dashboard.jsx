@@ -161,9 +161,6 @@ const Dashboard = () => {
       <div className="card">
         <div className="card-header">
           <h3 className="text-lg font-semibold">Recent Sessions</h3>
-          <Link to="/sessions" className="text-sm text-primary-600 hover:text-primary-700">
-            View all →
-          </Link>
         </div>
         
         {overview.loading ? (

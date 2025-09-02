@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useSessionFlow } from '../hooks/useAnalytics';
 import StatCard from '../components/StatCard';
@@ -7,6 +7,7 @@ import TimelineViewer from '../components/TimelineViewer';
 
 const SessionDetail = () => {
   const { sessionId } = useParams();
+  const location = useLocation();
   const { flow } = useSessionFlow(sessionId);
   
   // Debug: Log the data structure
@@ -14,18 +15,38 @@ const SessionDetail = () => {
 
   const formatDuration = (ms) => {
     if (!ms || ms < 1000) return '< 1s';
-    if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-    if (ms < 3600000) return `${(ms / 60000).toFixed(1)}m`;
-    return `${(ms / 3600000).toFixed(1)}h`;
+    if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
+    if (ms < 3600000) return `${Math.floor(ms / 60000)}m`;
+    return `${Math.floor(ms / 3600000)}h`;
+  };
+
+  // Get the last event time
+  const getLastEventTime = () => {
+    if (!flow.data?.event_flow || flow.data.event_flow.length === 0) {
+      return null;
+    }
+    
+    // Events are already sorted chronologically, get the last one
+    const lastEvent = flow.data.event_flow[flow.data.event_flow.length - 1];
+    return lastEvent?.time_since_start_ms;
   };
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
+      {/* Dynamic Breadcrumb */}
       <nav className="flex items-center space-x-2 text-sm text-gray-500">
         <Link to="/dashboard" className="hover:text-gray-700">Dashboard</Link>
         <span>→</span>
-        {flow.data?.session?.app_id ? (
+        {location.state?.from === 'identity-detail' ? (
+          <>
+            <Link to="/identities" className="hover:text-gray-700">Identities</Link>
+            <span>→</span>
+            <Link to={location.state.returnPath} className="hover:text-gray-700">
+              {location.state.returnLabel}
+            </Link>
+            <span>→</span>
+          </>
+        ) : flow.data?.session?.app_id ? (
           <>
             <Link to="/apps" className="hover:text-gray-700">Apps</Link>
             <span>→</span>
@@ -79,8 +100,8 @@ const SessionDetail = () => {
           error={flow.error}
         />
         <StatCard
-          title="Duration"
-          value={formatDuration(flow.data?.session?.duration_ms)}
+          title="Last Action"
+          value={formatDuration(getLastEventTime())}
           icon="duration"
           loading={flow.loading}
           error={flow.error}

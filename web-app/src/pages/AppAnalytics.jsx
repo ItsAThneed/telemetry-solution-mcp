@@ -24,6 +24,9 @@ const AppAnalytics = () => {
   const processedApps = React.useMemo(() => {
     if (!apps.data?.data?.apps) return [];
     
+    // Debug log raw API response
+    console.log('\n📥 Raw API Response:', apps.data.data.apps);
+    
     let processed = [...apps.data.data.apps];
     
     // Apply sorting
@@ -49,14 +52,27 @@ const AppAnalytics = () => {
   const aggregateStats = React.useMemo(() => {
     if (!processedApps.length) return null;
     
+    // Debug logging for aggregate calculations
+    console.log(`\n🔍 Frontend Aggregate Stats Calculation:`);
+    console.log(`Apps count: ${processedApps.length}`);
+    
+    const durations = processedApps.map(app => {
+      const duration = app.statistics.average_session_duration_ms || 0;
+      console.log(`  ${app.name}: ${duration}ms`);
+      return duration;
+    });
+    
+    const totalDuration = durations.reduce((sum, d) => sum + d, 0);
+    const avgDuration = Math.round(totalDuration / processedApps.length);
+    console.log(`  Total duration sum: ${totalDuration}ms`);
+    console.log(`  Average duration: ${avgDuration}ms`);
+    
     return {
       totalApps: processedApps.length,
       totalSessions: processedApps.reduce((sum, app) => sum + app.statistics.total_sessions, 0),
       totalIdentities: processedApps.reduce((sum, app) => sum + app.statistics.unique_identities, 0),
       totalErrors: processedApps.reduce((sum, app) => sum + app.statistics.total_errors, 0),
-      avgSessionDuration: Math.round(
-        processedApps.reduce((sum, app) => sum + app.statistics.average_session_duration_ms, 0) / processedApps.length
-      ),
+      avgSessionDuration: avgDuration,
     };
   }, [processedApps]);
 
@@ -194,8 +210,8 @@ const AppAnalytics = () => {
                   <th>Application</th>
                   <th>Sessions</th>
                   <th>Identities</th>
-                  <th>Versions</th>
                   <th>Avg Duration</th>
+                  <th>Error Count</th>
                   <th>Health</th>
                   <th>Last Activity</th>
                   <th>Actions</th>
@@ -204,14 +220,16 @@ const AppAnalytics = () => {
               <tbody>
                 {processedApps.map((app) => {
                   const errorRate = app.statistics.total_sessions > 0 
-                    ? (app.statistics.total_errors / app.statistics.total_sessions) * 100 
+                    ? ((app.statistics.sessions_with_errors || 0) / app.statistics.total_sessions) * 100 
                     : 0;
                   
-                  const versions = Object.keys(app.statistics.version_distribution || {});
-                  const primaryVersion = versions.sort((a, b) => 
-                    (app.statistics.version_distribution[b] || 0) - 
-                    (app.statistics.version_distribution[a] || 0)
-                  )[0];
+                  // Debug logging for individual app health calculation
+                  console.log(`\n🔍 Frontend App Health - ${app.name}:`, {
+                    total_sessions: app.statistics.total_sessions,
+                    sessions_with_errors: app.statistics.sessions_with_errors,
+                    errorRate: errorRate.toFixed(1) + '%',
+                    average_duration_ms: app.statistics.average_session_duration_ms
+                  });
 
                   return (
                     <tr key={app.id} className="hover:bg-gray-50">
@@ -222,9 +240,6 @@ const AppAnalytics = () => {
                         >
                           {app.name}
                         </Link>
-                        <div className="text-sm text-gray-500">
-                          {app.created ? `Created ${format(new Date(app.created), 'MMM dd, yyyy')}` : 'Creation date unknown'}
-                        </div>
                       </td>
                       <td>
                         <div className="font-medium">{app.statistics.total_sessions.toLocaleString()}</div>
@@ -235,15 +250,13 @@ const AppAnalytics = () => {
                         <div className="text-sm text-gray-500">unique</div>
                       </td>
                       <td>
-                        <div className="font-medium">{primaryVersion || 'Unknown'}</div>
-                        <div className="text-sm text-gray-500">
-                          {versions.length > 1 ? `+${versions.length - 1} more` : 'primary'}
-                        </div>
-                      </td>
-                      <td>
                         <div className="font-medium">
                           {formatDuration(app.statistics.average_session_duration_ms)}
                         </div>
+                      </td>
+                      <td>
+                        <div className="font-medium">{app.statistics.total_errors.toLocaleString()}</div>
+                        <div className="text-sm text-gray-500">total</div>
                       </td>
                       <td>
                         <span className={`badge ${getHealthColor(errorRate)}`}>
@@ -285,29 +298,29 @@ const AppAnalytics = () => {
       {processedApps.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Chart
-            type="bar"
-            data={processedApps.slice(0, 10).map(app => ({
-              name: app.name.length > 15 ? app.name.substring(0, 15) + '...' : app.name,
+            type="pie"
+            data={processedApps.slice(0, 8).map(app => ({
+              name: app.name,
               sessions: app.statistics.total_sessions,
             }))}
             xKey="name"
             yKey="sessions"
             title="Top Apps by Session Count"
-            height={300}
+            height={400}
             loading={apps.loading}
             error={apps.error}
           />
 
           <Chart
-            type="bar"
-            data={processedApps.slice(0, 10).map(app => ({
-              name: app.name.length > 15 ? app.name.substring(0, 15) + '...' : app.name,
+            type="pie"
+            data={processedApps.slice(0, 8).map(app => ({
+              name: app.name,
               identities: app.statistics.unique_identities,
             }))}
             xKey="name"
             yKey="identities"
             title="Top Apps by User Count"
-            height={300}
+            height={400}
             loading={apps.loading}
             error={apps.error}
           />

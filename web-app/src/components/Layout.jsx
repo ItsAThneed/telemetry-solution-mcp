@@ -148,12 +148,18 @@ const Layout = ({ children }) => {
                     className="w-8 h-8 rounded-full"
                     src={userAvatar}
                     alt={userName}
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                      e.target.nextSibling.style.display = 'flex';
+                    }}
                   />
-                ) : (
-                  <div className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                    {userName?.charAt(0)?.toUpperCase()}
-                  </div>
-                )}
+                ) : null}
+                <div 
+                  className="w-8 h-8 bg-primary-500 rounded-full flex items-center justify-center text-white text-sm font-medium"
+                  style={{ display: userAvatar ? 'none' : 'flex' }}
+                >
+                  {userName?.charAt(0)?.toUpperCase()}
+                </div>
               </div>
               <div className="ml-3 flex-1">
                 <p className="text-sm font-medium text-gray-900 truncate">

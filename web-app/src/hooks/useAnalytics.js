@@ -70,7 +70,7 @@ const makeApiCall = async (endpoint, options = {}) => {
  * Automatically handles authentication state and provides appropriate error states
  */
 export const useAnalytics = (options = {}) => {
-  const { dateRange, refreshInterval } = options;
+  const { dateRange, refreshInterval, errorPagination, feedbackPagination } = options;
   const [authState, setAuthState] = useState(authService.getState());
 
   // Listen to auth state changes
@@ -103,6 +103,21 @@ export const useAnalytics = (options = {}) => {
     return makeApiCall(`/dashboard/analytics/apps${query ? `?${query}` : ''}`);
   };
 
+  const getIdentities = (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/dashboard/analytics/identities${query ? `?${query}` : ''}`);
+  };
+
+  const getErrors = (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/dashboard/analytics/errors${query ? `?${query}` : ''}`);
+  };
+
+  const getFeedback = (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return makeApiCall(`/dashboard/analytics/feedback${query ? `?${query}` : ''}`);
+  };
+
   // Overview analytics
   const overview = useAsync(
     () => isApiReady ? getOverview(dateRange) : Promise.reject(new Error('Authentication required')),
@@ -117,14 +132,41 @@ export const useAnalytics = (options = {}) => {
     { immediate: isApiReady }
   );
 
+  // Identities analytics
+  const identities = useAsync(
+    () => isApiReady ? getIdentities(dateRange) : Promise.reject(new Error('Authentication required')),
+    [dateRange, isApiReady],
+    { immediate: isApiReady }
+  );
+
+  // Errors analytics
+  const errors = useAsync(
+    () => isApiReady ? getErrors({ ...dateRange, ...errorPagination }) : Promise.reject(new Error('Authentication required')),
+    [dateRange, isApiReady, errorPagination],
+    { immediate: isApiReady }
+  );
+
+  // Feedback analytics
+  const feedback = useAsync(
+    () => isApiReady ? getFeedback({ ...dateRange, ...feedbackPagination }) : Promise.reject(new Error('Authentication required')),
+    [dateRange, isApiReady, feedbackPagination],
+    { immediate: isApiReady }
+  );
+
   return {
     overview,
     apps,
+    identities,
+    errors,
+    feedback,
     isApiReady,
     refreshAll: () => {
       if (isApiReady) {
         overview.execute();
         apps.execute();
+        identities.execute();
+        errors.execute();
+        feedback.execute();
       }
     },
   };
