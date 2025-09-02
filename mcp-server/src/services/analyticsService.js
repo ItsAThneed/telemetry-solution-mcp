@@ -839,7 +839,7 @@ export class AnalyticsService {
 
   async getSessionsPerDay(prisma, appId, startDate, endDate) {
     const result = await prisma.$queryRaw`
-      SELECT DATE(session_start) as date, COUNT(*) as sessions
+      SELECT DATE(session_start) as date, COUNT(*)::int as sessions
       FROM sessions s
       JOIN iau_combinations iau ON s.iau_id = iau.id
       WHERE iau.app_id = ${appId}::uuid
@@ -854,7 +854,7 @@ export class AnalyticsService {
 
   async getActionsPerDay(prisma, appId, startDate, endDate) {
     const result = await prisma.$queryRaw`
-      SELECT DATE(timestamp) as date, COUNT(*) as actions
+      SELECT DATE(timestamp) as date, COUNT(*)::int as actions
       FROM actions a
       JOIN iau_combinations iau ON a.iau_id = iau.id
       WHERE iau.app_id = ${appId}::uuid
@@ -869,7 +869,7 @@ export class AnalyticsService {
 
   async getErrorsPerDay(prisma, appId, startDate, endDate) {
     const result = await prisma.$queryRaw`
-      SELECT DATE(timestamp) as date, COUNT(*) as errors
+      SELECT DATE(timestamp) as date, COUNT(*)::int as errors
       FROM application_errors ae
       JOIN iau_combinations iau ON ae.iau_id = iau.id
       WHERE iau.app_id = ${appId}::uuid
@@ -904,8 +904,8 @@ export class AnalyticsService {
     const result = await prisma.$queryRaw`
       SELECT 
         DATE(session_start) as date, 
-        COUNT(*) as sessions,
-        SUM(EXTRACT(EPOCH FROM (session_end - session_start))) as total_time_seconds
+        COUNT(*)::int as sessions,
+        SUM(EXTRACT(EPOCH FROM (session_end - session_start)))::float as total_time_seconds
       FROM sessions s
       JOIN iau_combinations iau ON s.iau_id = iau.id
       WHERE iau.identity_id = ${identityId}::uuid
@@ -1001,6 +1001,335 @@ export class AnalyticsService {
       
     } catch (error) {
       this.logger.error('Failed to get detailed app usage:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get recent sessions for a specific app
+   * 
+   * @param {string} appId - App UUID
+   * @param {number} limit - Number of sessions to return
+   * @returns {Promise<Object>} Recent sessions with details
+   */
+  async getRecentSessions(appId, limit = 10) {
+    this.logger.info('Fetching recent sessions', { appId, limit });
+    
+    const prisma = this.prismaService.getClient();
+
+    try {
+      // Validate app exists
+      const app = await prisma.app.findUnique({
+        where: { id: appId },
+        select: { id: true, appName: true }
+      });
+
+      if (!app) {
+        throw new Error(`App with ID ${appId} not found`);
+      }
+
+      // Get recent sessions with related data
+      const sessions = await prisma.session.findMany({
+        where: {
+          iauCombination: {
+            appId: appId
+          }
+        },
+        include: {
+          iauCombination: {
+            include: {
+              identity: {
+                select: {
+                  id: true,
+                  hardwareSignature: true
+                }
+              },
+              user: {
+                select: {
+                  id: true,
+                  externalId: true
+                }
+              },
+              app: {
+                select: {
+                  id: true,
+                  appName: true
+                }
+              }
+            }
+          },
+          _count: {
+            select: {
+              actions: true,
+              applicationErrors: true,
+              userFeedback: true
+            }
+          }
+        },
+        orderBy: {
+          sessionStart: 'desc'
+        },
+        take: Math.min(limit, 50) // Cap at 50 sessions
+      });
+
+      // Format sessions for easier consumption
+      const formattedSessions = sessions.map(session => ({
+        id: session.id,
+        app_name: session.iauCombination.app.appName,
+        app_id: session.iauCombination.app.id,
+        identity_id: session.iauCombination.identity.id,
+        hardware_signature: session.iauCombination.identity.hardwareSignature,
+        user_id: session.iauCombination.user?.externalId || null,
+        session_start: session.sessionStart,
+        session_end: session.sessionEnd,
+        last_activity: session.lastActivity,
+        duration_ms: session.sessionEnd ? 
+          new Date(session.sessionEnd).getTime() - new Date(session.sessionStart).getTime() : 
+          null,
+        end_reason: session.endReason,
+        app_version: session.appVersion,
+        action_count: session._count.actions,
+        error_count: session._count.applicationErrors,
+        feedback_count: session._count.userFeedback
+      }));
+
+      this.logger.info('Successfully fetched recent sessions', { 
+        appId, 
+        sessionCount: formattedSessions.length 
+      });
+      
+      return {
+        app: app,
+        sessions: formattedSessions,
+        total_returned: formattedSessions.length,
+        most_recent: formattedSessions[0] || null
+      };
+
+    } catch (error) {
+      this.logger.error('Failed to get recent sessions:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all actions for a specific session
+   * 
+   * @param {string} sessionId - Session UUID
+   * @returns {Promise<Object>} Session actions with details
+   */
+  async getSessionActions(sessionId) {
+    this.logger.info('Fetching session actions', { sessionId });
+    
+    const prisma = this.prismaService.getClient();
+
+    try {
+      // First verify session exists and get session details
+      const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        include: {
+          iauCombination: {
+            include: {
+              app: { select: { id: true, appName: true } },
+              user: { select: { id: true, externalId: true } },
+              identity: { select: { id: true, hardwareSignature: true } }
+            }
+          }
+        }
+      });
+
+      if (!session) {
+        throw new Error(`Session with ID ${sessionId} not found`);
+      }
+
+      // Get all actions for this session
+      const actions = await prisma.action.findMany({
+        where: { sessionId: sessionId },
+        orderBy: { timestamp: 'asc' },
+        select: {
+          id: true,
+          category: true,
+          subcategory: true,
+          dataType: true,
+          dataValue: true,
+          dataDescription: true,
+          timestamp: true
+        }
+      });
+
+      this.logger.info('Successfully fetched session actions', { 
+        sessionId, 
+        actionCount: actions.length 
+      });
+      
+      return {
+        session: {
+          id: session.id,
+          app_name: session.iauCombination.app.appName,
+          app_id: session.iauCombination.app.id,
+          user_id: session.iauCombination.user?.externalId || null,
+          identity_id: session.iauCombination.identity.id,
+          session_start: session.sessionStart,
+          session_end: session.sessionEnd
+        },
+        actions: actions.map(action => ({
+          id: action.id,
+          category: action.category,
+          subcategory: action.subcategory,
+          data_type: action.dataType,
+          data_value: action.dataValue,
+          data_description: action.dataDescription,
+          timestamp: action.timestamp,
+          time_since_session_start: action.timestamp && session.sessionStart ? 
+            new Date(action.timestamp).getTime() - new Date(session.sessionStart).getTime() : null
+        })),
+        total_actions: actions.length
+      };
+
+    } catch (error) {
+      this.logger.error('Failed to get session actions:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all feedback for a specific session
+   * 
+   * @param {string} sessionId - Session UUID
+   * @returns {Promise<Object>} Session feedback with details
+   */
+  async getSessionFeedback(sessionId) {
+    this.logger.info('Fetching session feedback', { sessionId });
+    
+    const prisma = this.prismaService.getClient();
+
+    try {
+      // First verify session exists and get session details
+      const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        include: {
+          iauCombination: {
+            include: {
+              app: { select: { id: true, appName: true } },
+              user: { select: { id: true, externalId: true } },
+              identity: { select: { id: true, hardwareSignature: true } }
+            }
+          }
+        }
+      });
+
+      if (!session) {
+        throw new Error(`Session with ID ${sessionId} not found`);
+      }
+
+      // Get all feedback for this session
+      const feedback = await prisma.userFeedback.findMany({
+        where: { sessionId: sessionId },
+        orderBy: { timestamp: 'asc' },
+        select: {
+          id: true,
+          category: true,
+          description: true,
+          timestamp: true
+        }
+      });
+
+      this.logger.info('Successfully fetched session feedback', { 
+        sessionId, 
+        feedbackCount: feedback.length 
+      });
+      
+      return {
+        session: {
+          id: session.id,
+          app_name: session.iauCombination.app.appName,
+          app_id: session.iauCombination.app.id,
+          user_id: session.iauCombination.user?.externalId || null,
+          identity_id: session.iauCombination.identity.id,
+          session_start: session.sessionStart,
+          session_end: session.sessionEnd
+        },
+        feedback: feedback.map(fb => ({
+          id: fb.id,
+          category: fb.category,
+          description: fb.description,
+          timestamp: fb.timestamp,
+          time_since_session_start: fb.timestamp && session.sessionStart ? 
+            new Date(fb.timestamp).getTime() - new Date(session.sessionStart).getTime() : null
+        })),
+        total_feedback: feedback.length
+      };
+
+    } catch (error) {
+      this.logger.error('Failed to get session feedback:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get a list of all available apps in the system
+   * 
+   * @returns {Promise<Object>} List of apps with IDs and names
+   */
+  async getAppsList() {
+    this.logger.info('Fetching list of all apps');
+    
+    const prisma = this.prismaService.getClient();
+
+    try {
+      // Get all apps with basic session counts for context
+      const apps = await prisma.app.findMany({
+        select: {
+          id: true,
+          appName: true,
+          createdAt: true,
+          _count: {
+            select: {
+              iauCombinations: true
+            }
+          }
+        },
+        orderBy: {
+          appName: 'asc'
+        }
+      });
+
+      // Get session counts for each app from the last 30 days
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const appsWithStats = await Promise.all(
+        apps.map(async (app) => {
+          const recentSessionCount = await prisma.session.count({
+            where: {
+              iauCombination: {
+                appId: app.id
+              },
+              sessionStart: {
+                gte: thirtyDaysAgo
+              }
+            }
+          });
+
+          return {
+            id: app.id,
+            name: app.appName,
+            registeredAt: app.createdAt,
+            totalRegistrations: app._count.iauCombinations,
+            recentSessions: recentSessionCount
+          };
+        })
+      );
+
+      this.logger.info('Successfully fetched apps list', { count: appsWithStats.length });
+      
+      return {
+        apps: appsWithStats,
+        totalApps: appsWithStats.length,
+        timestamp: new Date().toISOString()
+      };
+
+    } catch (error) {
+      this.logger.error('Failed to get apps list:', error);
       throw error;
     }
   }

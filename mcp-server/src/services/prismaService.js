@@ -27,11 +27,10 @@ export class PrismaService {
     try {
       this.logger.info('Connecting to database...');
       
+      // Disable Prisma logs for MCP to prevent stdout interference
       this.prisma = new PrismaClient({
-        log: process.env.NODE_ENV === 'development' 
-          ? ['query', 'info', 'warn', 'error'] 
-          : ['error'],
-        errorFormat: 'pretty',
+        log: ['error'], // Only log errors, no query/info logs that interfere with MCP stdio
+        errorFormat: 'minimal',
       });
 
       // Test the connection

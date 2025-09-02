@@ -97,6 +97,15 @@ class TelemetryMCPServer {
     return {
       tools: [
         {
+          name: 'list_apps',
+          description: 'List all available apps in the telemetry system with their IDs and names',
+          inputSchema: {
+            type: 'object',
+            properties: {},
+            additionalProperties: false
+          }
+        },
+        {
           name: 'query_app_analytics',
           description: 'Query comprehensive analytics data for a specific app including sessions, actions, errors, and user behavior patterns',
           inputSchema: {
@@ -166,6 +175,27 @@ class TelemetryMCPServer {
           }
         },
         {
+          name: 'get_recent_sessions',
+          description: 'Get recent sessions for an app with their IDs, users, and basic details to enable specific session analysis',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              app_id: {
+                type: 'string',
+                description: 'The UUID of the app to get recent sessions for',
+                pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              },
+              limit: {
+                type: 'integer',
+                description: 'Number of recent sessions to return (default: 10, max: 50)',
+                minimum: 1,
+                maximum: 50
+              }
+            },
+            required: ['app_id']
+          }
+        },
+        {
           name: 'generate_session_flow',
           description: 'Generate a detailed flow analysis of actions and events within a specific session',
           inputSchema: {
@@ -174,6 +204,36 @@ class TelemetryMCPServer {
               session_id: {
                 type: 'string',
                 description: 'The UUID of the session to generate flow analysis for',
+                pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              }
+            },
+            required: ['session_id']
+          }
+        },
+        {
+          name: 'get_session_actions',
+          description: 'Get all actions logged in a specific session with full details including category, subcategory, and data',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              session_id: {
+                type: 'string',
+                description: 'The UUID of the session to get actions for',
+                pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              }
+            },
+            required: ['session_id']
+          }
+        },
+        {
+          name: 'get_session_feedback',
+          description: 'Get all user feedback submitted in a specific session including the feedback text and category',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              session_id: {
+                type: 'string',
+                description: 'The UUID of the session to get feedback for',
                 pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
               }
             },
@@ -232,12 +292,20 @@ class TelemetryMCPServer {
 
       // Route to appropriate tool handler
       switch (name) {
+        case 'list_apps':
+          return await this.handleListApps(args);
         case 'query_app_analytics':
           return await this.handleQueryAppAnalytics(args);
         case 'query_user_behavior':
           return await this.handleQueryUserBehavior(args);
+        case 'get_recent_sessions':
+          return await this.handleGetRecentSessions(args);
         case 'generate_session_flow':
           return await this.handleGenerateSessionFlow(args);
+        case 'get_session_actions':
+          return await this.handleGetSessionActions(args);
+        case 'get_session_feedback':
+          return await this.handleGetSessionFeedback(args);
         case 'analyze_error_patterns':
           return await this.handleAnalyzeErrorPatterns(args);
         default:
@@ -259,6 +327,28 @@ class TelemetryMCPServer {
         ]
       };
     }
+  }
+
+  /**
+   * Handle list_apps tool
+   */
+  async handleListApps(args) {
+    this.logger.info('Executing list_apps');
+    
+    const apps = await this.analyticsService.getAppsList();
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            success: true,
+            data: apps,
+            timestamp: new Date().toISOString()
+          }, null, 2)
+        }
+      ]
+    };
   }
 
   /**
@@ -313,6 +403,31 @@ class TelemetryMCPServer {
   }
 
   /**
+   * Handle get_recent_sessions tool
+   */
+  async handleGetRecentSessions(args) {
+    this.logger.info('Executing get_recent_sessions', { app_id: args.app_id });
+    
+    const sessions = await this.analyticsService.getRecentSessions(
+      args.app_id,
+      args.limit || 10
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            success: true,
+            data: sessions,
+            timestamp: new Date().toISOString()
+          }, null, 2)
+        }
+      ]
+    };
+  }
+
+  /**
    * Handle generate_session_flow tool
    */
   async handleGenerateSessionFlow(args) {
@@ -327,6 +442,50 @@ class TelemetryMCPServer {
           text: JSON.stringify({
             success: true,
             data: sessionFlow,
+            timestamp: new Date().toISOString()
+          }, null, 2)
+        }
+      ]
+    };
+  }
+
+  /**
+   * Handle get_session_actions tool
+   */
+  async handleGetSessionActions(args) {
+    this.logger.info('Executing get_session_actions', { session_id: args.session_id });
+    
+    const actions = await this.analyticsService.getSessionActions(args.session_id);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            success: true,
+            data: actions,
+            timestamp: new Date().toISOString()
+          }, null, 2)
+        }
+      ]
+    };
+  }
+
+  /**
+   * Handle get_session_feedback tool
+   */
+  async handleGetSessionFeedback(args) {
+    this.logger.info('Executing get_session_feedback', { session_id: args.session_id });
+    
+    const feedback = await this.analyticsService.getSessionFeedback(args.session_id);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            success: true,
+            data: feedback,
             timestamp: new Date().toISOString()
           }, null, 2)
         }

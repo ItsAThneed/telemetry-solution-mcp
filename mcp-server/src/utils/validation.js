@@ -19,7 +19,7 @@ export class ValidationService {
     // Date validation constraints
     this.maxDateRangeDays = 365; // Maximum 1 year range
     this.minDate = new Date('2020-01-01'); // Minimum allowed date
-    this.maxDate = new Date(); // Maximum allowed date (now)
+    // Note: maxDate is calculated dynamically in validateDateRange to always be current
   }
 
   /**
@@ -37,14 +37,26 @@ export class ValidationService {
     }
 
     switch (toolName) {
+      case 'list_apps':
+        this.validateListAppsArgs(args);
+        break;
       case 'query_app_analytics':
         this.validateAppAnalyticsArgs(args);
         break;
       case 'query_user_behavior':
         this.validateUserBehaviorArgs(args);
         break;
+      case 'get_recent_sessions':
+        this.validateGetRecentSessionsArgs(args);
+        break;
       case 'generate_session_flow':
         this.validateSessionFlowArgs(args);
+        break;
+      case 'get_session_actions':
+        this.validateSessionActionsArgs(args);
+        break;
+      case 'get_session_feedback':
+        this.validateSessionFeedbackArgs(args);
         break;
       case 'analyze_error_patterns':
         this.validateErrorPatternsArgs(args);
@@ -90,12 +102,55 @@ export class ValidationService {
   }
 
   /**
+   * Validate arguments for get_recent_sessions tool
+   * 
+   * @param {Object} args - Tool arguments
+   * @throws {Error} If validation fails
+   */
+  validateGetRecentSessionsArgs(args) {
+    // Validate app_id
+    this.validateUUID(args.app_id, 'app_id');
+    
+    // Validate limit if provided
+    if (args.limit !== undefined) {
+      if (!Number.isInteger(args.limit)) {
+        throw new Error('limit must be an integer');
+      }
+      if (args.limit < 1 || args.limit > 50) {
+        throw new Error('limit must be between 1 and 50');
+      }
+    }
+  }
+
+  /**
    * Validate arguments for generate_session_flow tool
    * 
    * @param {Object} args - Tool arguments
    * @throws {Error} If validation fails
    */
   validateSessionFlowArgs(args) {
+    // Validate session_id
+    this.validateUUID(args.session_id, 'session_id');
+  }
+
+  /**
+   * Validate arguments for get_session_actions tool
+   * 
+   * @param {Object} args - Tool arguments
+   * @throws {Error} If validation fails
+   */
+  validateSessionActionsArgs(args) {
+    // Validate session_id
+    this.validateUUID(args.session_id, 'session_id');
+  }
+
+  /**
+   * Validate arguments for get_session_feedback tool
+   * 
+   * @param {Object} args - Tool arguments
+   * @throws {Error} If validation fails
+   */
+  validateSessionFeedbackArgs(args) {
     // Validate session_id
     this.validateUUID(args.session_id, 'session_id');
   }
@@ -182,7 +237,9 @@ export class ValidationService {
       throw new Error(`start_date cannot be before ${this.minDate.toISOString()}`);
     }
 
-    if (endDate > this.maxDate) {
+    // Check if end_date is in the future (using current time, not server start time)
+    const now = new Date();
+    if (endDate > now) {
       throw new Error('end_date cannot be in the future');
     }
   }
@@ -404,6 +461,23 @@ export class ValidationService {
       if (typeof value === 'string') {
         filters[field] = this.sanitizeString(value);
       }
+    }
+  }
+
+  /**
+   * Validate list_apps arguments
+   * 
+   * @param {Object} args - Arguments to validate
+   * @throws {Error} If validation fails
+   */
+  validateListAppsArgs(args) {
+    // list_apps takes no arguments, so just ensure it's an empty object
+    const allowedKeys = [];
+    const providedKeys = Object.keys(args);
+    
+    const invalidKeys = providedKeys.filter(key => !allowedKeys.includes(key));
+    if (invalidKeys.length > 0) {
+      throw new Error(`Invalid arguments for list_apps: ${invalidKeys.join(', ')}. No arguments are required.`);
     }
   }
 }

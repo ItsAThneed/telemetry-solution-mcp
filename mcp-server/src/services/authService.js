@@ -18,6 +18,12 @@ export class AuthService {
     // Valid API keys from environment (comma-separated)
     this.validApiKeys = (process.env.MCP_API_KEYS || '').split(',').filter(key => key.trim());
     
+    // Add MCP_DEV_TOKEN to valid keys if present (for Claude Desktop)
+    if (process.env.MCP_DEV_TOKEN) {
+      this.validApiKeys.push(process.env.MCP_DEV_TOKEN);
+      this.logger.debug('Added MCP_DEV_TOKEN to valid API keys');
+    }
+    
     if (this.validApiKeys.length === 0) {
       this.logger.warn('No MCP API keys configured. Set MCP_API_KEYS environment variable.');
     }
@@ -89,9 +95,10 @@ export class AuthService {
       return request.params.token;
     }
 
-    // Check environment variable for development
-    if (process.env.NODE_ENV === 'development' && process.env.MCP_DEV_TOKEN) {
-      this.logger.warn('Using development token from environment');
+    // Check environment variable for MCP usage (both development and production)
+    // This allows Claude Desktop to work without explicit Bearer tokens
+    if (process.env.MCP_DEV_TOKEN) {
+      this.logger.debug('Using MCP token from environment');
       return process.env.MCP_DEV_TOKEN;
     }
 

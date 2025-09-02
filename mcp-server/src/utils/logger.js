@@ -75,7 +75,8 @@ export class Logger {
         }
       : error;
     
-    console.error(this.formatMessage('error', message, metadata));
+    // Always use stderr for MCP compatibility
+    process.stderr.write(this.formatMessage('error', message, metadata) + '\n');
   }
 
   /**
@@ -87,7 +88,8 @@ export class Logger {
   warn(message, metadata = {}) {
     if (!this.shouldLog('warn')) return;
     
-    console.warn(this.formatMessage('warn', message, metadata));
+    // Always use stderr for MCP compatibility
+    process.stderr.write(this.formatMessage('warn', message, metadata) + '\n');
   }
 
   /**
@@ -99,7 +101,8 @@ export class Logger {
   info(message, metadata = {}) {
     if (!this.shouldLog('info')) return;
     
-    console.info(this.formatMessage('info', message, metadata));
+    // Always use stderr for MCP compatibility
+    process.stderr.write(this.formatMessage('info', message, metadata) + '\n');
   }
 
   /**
@@ -111,7 +114,8 @@ export class Logger {
   debug(message, metadata = {}) {
     if (!this.shouldLog('debug')) return;
     
-    console.debug(this.formatMessage('debug', message, metadata));
+    // Always use stderr for MCP compatibility
+    process.stderr.write(this.formatMessage('debug', message, metadata) + '\n');
   }
 
   /**
