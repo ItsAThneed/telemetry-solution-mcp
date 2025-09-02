@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { authService } from '../services/authService';
 import LoadingSpinner from '../components/LoadingSpinner';
+import logoImg from '../assets/favico/android-chrome-192x192.png';
 
 const AuthPage = () => {
   const [signingIn, setSigningIn] = useState(null);
@@ -46,9 +47,13 @@ const AuthPage = () => {
       <div className="max-w-md w-full space-y-8">
         {/* Header */}
         <div className="text-center">
-          <div className="text-6xl mb-4">📈</div>
+          <img 
+            src={logoImg} 
+            alt="It's A Thneed Logo" 
+            className="w-24 h-24 mx-auto mb-4"
+          />
           <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
-            Telemetry Analytics Dashboard
+            It's A Thneed: Analytics Engine
           </h2>
           <p className="mt-2 text-sm text-gray-600">
             Sign in to access comprehensive telemetry insights and analytics

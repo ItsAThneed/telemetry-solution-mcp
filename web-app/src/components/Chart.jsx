@@ -110,8 +110,17 @@ const Chart = ({
         return (
           <AreaChart {...commonProps}>
             {showGrid && <CartesianGrid strokeDasharray="3 3" />}
-            <XAxis dataKey={xKey} />
-            <YAxis />
+            <XAxis 
+              dataKey={xKey} 
+              tick={{ fontSize: 11 }}
+              tickFormatter={config.xAxisTickFormatter}
+            />
+            <YAxis 
+              domain={[0, config.yMax || 'dataMax + 1']}
+              allowDecimals={config.allowYDecimals !== false}
+              tick={{ fontSize: 11 }}
+              tickFormatter={config.yAxisTickFormatter}
+            />
             <Tooltip />
             {showLegend && <Legend />}
             <Area
@@ -128,8 +137,17 @@ const Chart = ({
         return (
           <BarChart {...commonProps}>
             {showGrid && <CartesianGrid strokeDasharray="3 3" />}
-            <XAxis dataKey={xKey} />
-            <YAxis />
+            <XAxis 
+              dataKey={xKey} 
+              tick={{ fontSize: 11 }}
+              tickFormatter={config.xAxisTickFormatter}
+            />
+            <YAxis 
+              domain={[0, config.yMax || 'dataMax + 1']}
+              allowDecimals={config.allowYDecimals !== false}
+              tick={{ fontSize: 11 }}
+              tickFormatter={config.yAxisTickFormatter}
+            />
             <Tooltip />
             {showLegend && <Legend />}
             <Bar dataKey={yKey} fill={colors[0]} />
@@ -212,6 +230,10 @@ export const SessionTrendChart = ({ data, loading, error }) => (
     height={250}
     loading={loading}
     error={error}
+    showLegend={false}
+    config={{
+      allowYDecimals: false
+    }}
   />
 );
 
@@ -242,18 +264,30 @@ export const ActionCategoryChart = ({ data, loading, error }) => (
   />
 );
 
-export const ErrorRateChart = ({ data, loading, error }) => (
-  <Chart
-    type="line"
-    data={data}
-    xKey="date"
-    yKey="errorRate"
-    title="Error Rate Trends"
-    height={250}
-    loading={loading}
-    error={error}
-    colors={['#ef4444']}
-  />
-);
+export const ErrorRateChart = ({ data, loading, error }) => {
+  const maxErrorRate = data && data.length > 0 
+    ? Math.max(...data.map(d => d.errorRate || 0))
+    : 0;
+  
+  return (
+    <Chart
+      type="line"
+      data={data}
+      xKey="date"
+      yKey="errorRate"
+      title="Error Rate Trends"
+      height={250}
+      loading={loading}
+      error={error}
+      colors={['#ef4444']}
+      showLegend={false}
+      config={{
+        yMax: Math.ceil(maxErrorRate) || 10,
+        allowYDecimals: true,
+        yAxisTickFormatter: (value) => `${value}%`
+      }}
+    />
+  );
+};
 
 export default Chart;

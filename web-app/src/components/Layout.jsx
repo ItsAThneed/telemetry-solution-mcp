@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
 import clsx from 'clsx';
 import Icon from './Icon';
+import logoImg from '../assets/favico/favicon-32x32.png';
 
 const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -95,9 +96,13 @@ const Layout = ({ children }) => {
           {/* Logo/Header */}
           <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200">
             <div className="flex items-center">
-              <div className="text-2xl mr-2">📈</div>
+              <img 
+                src={logoImg} 
+                alt="It's A Thneed Logo" 
+                className="w-8 h-8 mr-3"
+              />
               <h1 className="text-lg font-semibold text-gray-900">
-                Telemetry Analytics
+                It's A Thneed: Analytics Engine
               </h1>
             </div>
             <button

@@ -98,6 +98,31 @@ router.get('/overview', async (req, res, next) => {
     const errorRate = totalSessions > 0 ? 
       (sessionsWithErrors / totalSessions * 100).toFixed(2) : 0;
     
+    // Get active identities (identities with actions in the date range)
+    const activeIdentities = await prisma.identity.count({
+      where: {
+        iauCombinations: {
+          some: {
+            actions: {
+              some: timestampDateFilter
+            }
+          }
+        }
+      }
+    });
+    
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🔍 DEBUG Overview Calculation for date range ${from} to ${to}:`);
+      console.log(`   - Total Sessions: ${totalSessions}`);
+      console.log(`   - Sessions with Errors: ${sessionsWithErrors}`);
+      console.log(`   - Total Errors (count): ${totalErrors}`);
+      console.log(`   - Total Actions: ${totalActions}`);
+      console.log(`   - Active Identities: ${activeIdentities}`);
+      console.log(`   - Error Rate: ${errorRate}%`);
+      console.log(`   - Session Date Filter: ${JSON.stringify(sessionDateFilter)}`);
+      console.log(`   - Timestamp Date Filter: ${JSON.stringify(timestampDateFilter)}`);
+    }
+    
     // Get recent sessions
     const recentSessions = await prisma.session.findMany({
       where: sessionDateFilter,
@@ -112,6 +137,77 @@ router.get('/overview', async (req, res, next) => {
       }
     });
     
+    // Generate daily trend data
+    const trendData = [];
+    const errorTrendData = [];
+    
+    if (from && to) {
+      const startDate = new Date(from);
+      const endDate = new Date(to);
+      const dayMs = 24 * 60 * 60 * 1000;
+      const days = Math.ceil((endDate - startDate) / dayMs) + 1;
+      
+      // Limit to reasonable number of days for performance
+      // Use intelligent sampling for very long ranges
+      let maxDays = 365; // Allow up to 1 year
+      let sampleInterval = 1; // Sample every day by default
+      
+      if (days > 365) {
+        maxDays = 365;
+        sampleInterval = Math.ceil(days / 365); // Sample every N days
+      } else if (days > 180) {
+        maxDays = 180;
+        sampleInterval = Math.ceil(days / 180); // Sample every N days
+      }
+      
+      const daysToShow = Math.min(days, maxDays);
+      const trendStartDate = daysToShow < days ? new Date(endDate.getTime() - (daysToShow - 1) * dayMs) : startDate;
+      
+      for (let i = 0; i < daysToShow; i += sampleInterval) {
+        const dayStart = new Date(trendStartDate.getTime() + i * dayMs);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setHours(23, 59, 59, 999);
+        
+        // For sampled intervals, aggregate data across the interval
+        if (sampleInterval > 1) {
+          dayEnd.setTime(dayEnd.getTime() + (sampleInterval - 1) * dayMs);
+        }
+        
+        // Get session count for this day
+        const daySessions = await prisma.session.count({
+          where: {
+            sessionStart: {
+              gte: dayStart,
+              lte: dayEnd
+            }
+          }
+        });
+        
+        // Get sessions with errors for this day
+        const daySessionsWithErrors = await prisma.session.count({
+          where: {
+            sessionStart: {
+              gte: dayStart,
+              lte: dayEnd
+            },
+            applicationErrors: { some: {} }
+          }
+        });
+        
+        const dayErrorRate = daySessions > 0 ? (daySessionsWithErrors / daySessions * 100) : 0;
+        
+        trendData.push({
+          date: dayStart.toISOString().split('T')[0],
+          sessions: daySessions
+        });
+        
+        errorTrendData.push({
+          date: dayStart.toISOString().split('T')[0],
+          errorRate: parseFloat(dayErrorRate.toFixed(1))
+        });
+      }
+    }
+    
     const response = {
       success: true,
       data: {
@@ -123,7 +219,8 @@ router.get('/overview', async (req, res, next) => {
           total_actions: totalActions,
           total_errors: totalErrors,
           total_feedback: totalFeedback,
-          error_rate: parseFloat(errorRate)
+          error_rate: parseFloat(errorRate),
+          active_identities: activeIdentities
         },
         recent_sessions: recentSessions.map(s => ({
           id: s.id,
@@ -132,6 +229,8 @@ router.get('/overview', async (req, res, next) => {
           ended: s.sessionEnd,
           duration_ms: s.sessionEnd ? new Date(s.sessionEnd) - new Date(s.sessionStart) : null
         })),
+        session_trend: trendData,
+        error_trend: errorTrendData,
         date_range: { from, to }
       }
     };
@@ -198,7 +297,7 @@ router.get('/apps', async (req, res, next) => {
       
       const iauIds = iauCombinations.map(iau => iau.id);
       
-      const [sessionCount, actionCount, errorCount] = await Promise.all([
+      const [sessionCount, actionCount, errorCount, activeIdentitiesCount] = await Promise.all([
         prisma.session.count({
           where: {
             iauId: { in: iauIds },
@@ -215,6 +314,18 @@ router.get('/apps', async (req, res, next) => {
           where: {
             iauId: { in: iauIds },
             ...generalDateFilter
+          }
+        }),
+        prisma.identity.count({
+          where: {
+            iauCombinations: {
+              some: {
+                appId: app.id,
+                actions: {
+                  some: generalDateFilter
+                }
+              }
+            }
           }
         })
       ]);
@@ -261,7 +372,7 @@ router.get('/apps', async (req, res, next) => {
           total_sessions: sessionCount,
           total_actions: actionCount,
           total_errors: errorCount,
-          unique_identities: app._count.iauCombinations,
+          unique_identities: activeIdentitiesCount,
           avg_session_duration: Math.round(avgDuration),
           completion_rate: totalSessions > 0 ? parseFloat((completedSessions / totalSessions * 100).toFixed(2)) : 0,
           version_distribution: versionCounts

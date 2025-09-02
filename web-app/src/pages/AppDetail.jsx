@@ -2,17 +2,21 @@ import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { format, subDays } from 'date-fns';
 import { useAppAnalytics } from '../hooks/useAnalytics';
+import { useDateRangeInput } from '../hooks/useDateRangeInput';
 import StatCard from '../components/StatCard';
 import Chart from '../components/Chart';
+import DateRangeInput from '../components/DateRangeInput';
 import { SkeletonTable } from '../components/LoadingSpinner';
 import Icon from '../components/Icon';
 
 const AppDetail = () => {
   const { appId } = useParams();
-  const [dateRange, setDateRange] = useState({
-    from: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    to: format(new Date(), 'yyyy-MM-dd')
-  });
+  const {
+    inputValues,
+    dateRange,
+    dateValidation,
+    handleDateInputChange
+  } = useDateRangeInput({ defaultDays: 30 });
   const [sessionFilter, setSessionFilter] = useState('all'); // all, errors
   const [sortColumn, setSortColumn] = useState('started'); // started, duration, user, version, actions, errors, status
   const [sortDirection, setSortDirection] = useState('desc'); // asc, desc
@@ -236,24 +240,13 @@ const AppDetail = () => {
       </div>
 
       {/* Date Range Filter */}
-      <div className="bg-white p-4 rounded-lg border shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="text-sm font-medium text-gray-700">Date Range:</label>
-          <input
-            type="date"
-            value={dateRange.from}
-            onChange={(e) => setDateRange({ ...dateRange, from: e.target.value })}
-            className="input text-sm"
-          />
-          <span className="text-gray-500">to</span>
-          <input
-            type="date"
-            value={dateRange.to}
-            onChange={(e) => setDateRange({ ...dateRange, to: e.target.value })}
-            className="input text-sm"
-          />
-        </div>
-      </div>
+      <DateRangeInput
+        inputValues={inputValues}
+        dateValidation={dateValidation}
+        handleDateInputChange={handleDateInputChange}
+        variant="columns"
+        showLabel={false}
+      />
 
       {/* Session Statistics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

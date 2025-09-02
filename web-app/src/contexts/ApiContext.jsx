@@ -12,6 +12,7 @@ export const useApi = () => {
 };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const API_KEY = import.meta.env.VITE_API_KEY || 'dev_7f25692b4364fc4e7c32945ff614242b';
 
 export const ApiProvider = ({ children }) => {
   const { session, user, isAuthenticated } = useAuth();
@@ -19,7 +20,7 @@ export const ApiProvider = ({ children }) => {
   // Helper function to make authenticated API calls
   const apiCall = useCallback(async (endpoint, options = {}) => {
     // Ensure user is authenticated before making API calls
-    if (!isAuthenticated || !session?.access_token) {
+    if (!isAuthenticated) {
       throw new Error('Authentication required. Please sign in to access this data.');
     }
 
@@ -27,7 +28,7 @@ export const ApiProvider = ({ children }) => {
     
     const defaultHeaders = {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${session.access_token}`,
+      'Authorization': `Bearer ${API_KEY}`,
     };
 
     // Add user context for audit trails and permissions
@@ -225,7 +226,7 @@ export const ApiProvider = ({ children }) => {
   // Authentication helpers
   const auth = useMemo(() => ({
     // Check if user has valid session for API calls
-    isReady: () => isAuthenticated && !!session?.access_token,
+    isReady: () => isAuthenticated,
     
     // Get current session info
     getSessionInfo: () => ({

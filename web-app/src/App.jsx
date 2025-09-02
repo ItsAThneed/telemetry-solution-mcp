@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { authService } from './services/authService';
+import { DateRangeProvider } from './contexts/DateRangeContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoadingSpinner from './components/LoadingSpinner';
 import Layout from './components/Layout';
@@ -83,47 +84,49 @@ function App() {
     <ErrorBoundary>
       <div className="min-h-screen bg-gray-50">
         {authState.isAuthenticated ? (
-          <Routes>
-            <Route path="/debug" element={<AuthDebug />} />
-            <Route
-              path="/*"
-              element={
-                <Layout>
-                  <Suspense fallback={<LoadingSpinner />}>
-                    <Routes>
-                      {/* Dashboard - Overview */}
-                      <Route path="/dashboard" element={<Dashboard />} />
-                      
-                      {/* Apps Analytics */}
-                      <Route path="/apps" element={<AppAnalytics />} />
-                      <Route path="/apps/:appId" element={<AppDetail />} />
-                      
-                      {/* Identity Analytics */}
-                      <Route path="/identities" element={<IdentityAnalytics />} />
-                      <Route path="/identities/:identityId" element={<IdentityDetail />} />
-                      
-                      {/* Session Details */}
-                      <Route path="/sessions/:sessionId" element={<SessionDetail />} />
-                      
-                      {/* Errors and Feedback */}
-                      <Route path="/errors" element={<ErrorsPage />} />
-                      
-                      {/* Settings */}
-                      <Route path="/settings" element={<Settings />} />
-                      
-                      {/* Default redirect */}
-                      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                      <Route path="/auth" element={<Navigate to="/dashboard" replace />} />
-                      <Route path="/auth/callback" element={<Navigate to="/dashboard" replace />} />
-                      
-                      {/* 404 fallback */}
-                      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-                    </Routes>
-                  </Suspense>
-                </Layout>
-              }
-            />
-          </Routes>
+          <DateRangeProvider>
+            <Routes>
+              <Route path="/debug" element={<AuthDebug />} />
+              <Route
+                path="/*"
+                element={
+                  <Layout>
+                    <Suspense fallback={<LoadingSpinner />}>
+                      <Routes>
+                        {/* Dashboard - Overview */}
+                        <Route path="/dashboard" element={<Dashboard />} />
+                        
+                        {/* Apps Analytics */}
+                        <Route path="/apps" element={<AppAnalytics />} />
+                        <Route path="/apps/:appId" element={<AppDetail />} />
+                        
+                        {/* Identity Analytics */}
+                        <Route path="/identities" element={<IdentityAnalytics />} />
+                        <Route path="/identities/:identityId" element={<IdentityDetail />} />
+                        
+                        {/* Session Details */}
+                        <Route path="/sessions/:sessionId" element={<SessionDetail />} />
+                        
+                        {/* Errors and Feedback */}
+                        <Route path="/errors" element={<ErrorsPage />} />
+                        
+                        {/* Settings */}
+                        <Route path="/settings" element={<Settings />} />
+                        
+                        {/* Default redirect */}
+                        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                        <Route path="/auth" element={<Navigate to="/dashboard" replace />} />
+                        <Route path="/auth/callback" element={<Navigate to="/dashboard" replace />} />
+                        
+                        {/* 404 fallback */}
+                        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                      </Routes>
+                    </Suspense>
+                  </Layout>
+                }
+              />
+            </Routes>
+          </DateRangeProvider>
         ) : (
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
