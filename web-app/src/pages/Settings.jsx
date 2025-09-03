@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { authService } from '../services/authService';
+import Modal from '../components/Modal';
 
 const Settings = () => {
   const [authState, setAuthState] = useState(authService.getState());
@@ -36,6 +37,17 @@ const Settings = () => {
     theme: 'light',
   });
 
+  // API Key Management State
+  const [apiKeys, setApiKeys] = useState([]);
+  const [loadingKeys, setLoadingKeys] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newAppName, setNewAppName] = useState('');
+  const [newAppEmail, setNewAppEmail] = useState('');
+  const [newAppDescription, setNewAppDescription] = useState('');
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [createError, setCreateError] = useState(null);
+  const [adminApiKey, setAdminApiKey] = useState(localStorage.getItem('admin_api_key') || '');
+
   const handleSettingChange = (key, value) => {
     setDashboardSettings(prev => ({
       ...prev,
@@ -54,6 +66,94 @@ const Settings = () => {
     } catch (error) {
       console.error('Sign out failed:', error);
     }
+  };
+
+  // Load API Keys
+  useEffect(() => {
+    if (adminApiKey) {
+      loadApiKeys();
+    }
+  }, [adminApiKey]);
+
+  const loadApiKeys = async () => {
+    if (!adminApiKey) return;
+    
+    setLoadingKeys(true);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/admin/apps`, {
+        headers: {
+          'Authorization': `Bearer ${adminApiKey}`
+        }
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setApiKeys(data.data?.apps || []);
+      } else if (response.status === 401) {
+        // Invalid admin key
+        setApiKeys([]);
+      }
+    } catch (error) {
+      console.error('Failed to load API keys:', error);
+      setApiKeys([]);
+    } finally {
+      setLoadingKeys(false);
+    }
+  };
+
+  const handleCreateApiKey = async () => {
+    if (!newAppName || !newAppEmail) {
+      setCreateError('App name and email are required');
+      return;
+    }
+
+    setCreatingKey(true);
+    setCreateError(null);
+
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/admin/apps/register`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${adminApiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          app_name: newAppName,
+          contact_email: newAppEmail,
+          app_description: newAppDescription || undefined
+        })
+      });
+
+      const data = await response.json();
+      
+      if (response.ok) {
+        // Show success and refresh the list
+        alert(`API Key created successfully!\n\nAPI Key: ${data.data.api_key}\n\nPlease copy this key now - it won't be shown again!`);
+        setShowCreateModal(false);
+        setNewAppName('');
+        setNewAppEmail('');
+        setNewAppDescription('');
+        loadApiKeys();
+      } else {
+        setCreateError(data.error || 'Failed to create API key');
+      }
+    } catch (error) {
+      console.error('Failed to create API key:', error);
+      setCreateError('Network error - please try again');
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleAdminKeyChange = (value) => {
+    setAdminApiKey(value);
+    localStorage.setItem('admin_api_key', value);
+  };
+
+  const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text).then(() => {
+      // Could show a toast notification here
+    });
   };
 
   return (
@@ -212,7 +312,193 @@ const Settings = () => {
             </div>
           </div>
         </div>
+
+        {/* API Key Management */}
+        <div className="card lg:col-span-2">
+          <div className="card-header flex justify-between items-center">
+            <h2 className="text-lg font-semibold">API Key Management</h2>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="btn-primary text-sm"
+              disabled={!adminApiKey}
+            >
+              Create New API Key
+            </button>
+          </div>
+          
+          <div className="space-y-4">
+            {/* Admin API Key Input */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Admin API Key (Required for Management)
+              </label>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="password"
+                  value={adminApiKey}
+                  onChange={(e) => handleAdminKeyChange(e.target.value)}
+                  placeholder="Enter your admin API key"
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 text-sm"
+                />
+                <button
+                  onClick={loadApiKeys}
+                  className="btn-outline text-sm"
+                  disabled={!adminApiKey || loadingKeys}
+                >
+                  {loadingKeys ? 'Loading...' : 'Load Keys'}
+                </button>
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                Enter your admin API key to manage application API keys. This is stored locally in your browser.
+              </p>
+            </div>
+
+            {/* API Keys Table */}
+            {adminApiKey && (
+              <div className="border-t border-gray-200 pt-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3">Registered Applications</h3>
+                {loadingKeys ? (
+                  <p className="text-sm text-gray-500">Loading API keys...</p>
+                ) : apiKeys.length === 0 ? (
+                  <p className="text-sm text-gray-500">No API keys found. Create your first one above.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            App Name
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Contact Email
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            API Key
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Created
+                          </th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {apiKeys.map((app) => (
+                          <tr key={app.id}>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                              {app.name}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                              {app.contact_email || '-'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500">
+                              {app.api_key_masked || 'Hidden'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                              {new Date(app.created).toLocaleDateString()}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                              <button
+                                onClick={() => copyToClipboard(app.id)}
+                                className="text-primary-600 hover:text-primary-900 mr-3"
+                              >
+                                Copy ID
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Create API Key Modal */}
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => {
+          setShowCreateModal(false);
+          setCreateError(null);
+        }}
+        title="Create New API Key"
+      >
+        <div className="space-y-4">
+          {createError && (
+            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md text-sm">
+              {createError}
+            </div>
+          )}
+          
+          <div>
+            <label htmlFor="app-name" className="block text-sm font-medium text-gray-700">
+              App Name *
+            </label>
+            <input
+              type="text"
+              id="app-name"
+              value={newAppName}
+              onChange={(e) => setNewAppName(e.target.value)}
+              className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
+              placeholder="My Application"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="app-email" className="block text-sm font-medium text-gray-700">
+              Contact Email *
+            </label>
+            <input
+              type="email"
+              id="app-email"
+              value={newAppEmail}
+              onChange={(e) => setNewAppEmail(e.target.value)}
+              className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
+              placeholder="dev@example.com"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="app-description" className="block text-sm font-medium text-gray-700">
+              Description (Optional)
+            </label>
+            <textarea
+              id="app-description"
+              value={newAppDescription}
+              onChange={(e) => setNewAppDescription(e.target.value)}
+              rows={3}
+              className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
+              placeholder="Brief description of your application"
+            />
+          </div>
+
+          <div className="flex justify-end space-x-3 pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateModal(false);
+                setCreateError(null);
+              }}
+              className="btn-outline"
+              disabled={creatingKey}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateApiKey}
+              className="btn-primary"
+              disabled={creatingKey || !newAppName || !newAppEmail}
+            >
+              {creatingKey ? 'Creating...' : 'Create API Key'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -195,6 +195,7 @@ router.get('/apps', adminAuth, asyncErrorHandler(async (req, res) => {
       created: app.createdAt,
       active_identities: app._count.iauCombinations,
       api_key_masked: keyInfo ? maskApiKey(keyInfo.api_key) : null,
+      contact_email: keyInfo?.contact_email || null,
       permissions: keyInfo?.permissions || ['write'],
       rate_limit: keyInfo?.rate_limit || 1000,
       last_used: keyInfo?.last_used || null
@@ -304,29 +305,106 @@ function maskApiKey(apiKey) {
 
 /**
  * API Key management functions
- * These would integrate with a proper API key storage system
+ * Proper database storage using Prisma
  */
 async function createApiKeyRecord(keyData) {
-  // In production, store in secure API key table
-  // For now, this is a placeholder
-  console.log(`🔑 Created API key record for app ${keyData.app_id}`);
-  return keyData;
+  try {
+    const apiKeyRecord = await prisma.apiKey.create({
+      data: {
+        appId: keyData.app_id,
+        apiKey: keyData.api_key,
+        contactEmail: keyData.contact_email,
+        description: keyData.description,
+        permissions: keyData.permissions,
+        rateLimit: keyData.rate_limit,
+        ipWhitelist: keyData.ip_whitelist
+      }
+    });
+    
+    console.log(`🔑 Created API key record for app ${keyData.app_id}`);
+    return apiKeyRecord;
+  } catch (error) {
+    console.error('Failed to create API key record:', error);
+    throw error;
+  }
 }
 
 async function getApiKeyInfo(appId) {
-  // Retrieve API key info from secure storage
-  // Placeholder implementation
-  return null;
+  try {
+    const apiKeyRecord = await prisma.apiKey.findFirst({
+      where: { 
+        appId: appId,
+        isActive: true
+      },
+      select: {
+        id: true,
+        apiKey: true,
+        contactEmail: true,
+        description: true,
+        permissions: true,
+        rateLimit: true,
+        lastUsed: true,
+        createdAt: true
+      }
+    });
+    
+    if (!apiKeyRecord) {
+      return null;
+    }
+
+    return {
+      api_key: apiKeyRecord.apiKey,
+      contact_email: apiKeyRecord.contactEmail,
+      description: apiKeyRecord.description,
+      permissions: apiKeyRecord.permissions,
+      rate_limit: apiKeyRecord.rateLimit,
+      last_used: apiKeyRecord.lastUsed,
+      created_at: apiKeyRecord.createdAt
+    };
+  } catch (error) {
+    console.error('Failed to get API key info:', error);
+    return null;
+  }
 }
 
 async function updateApiKey(appId, newKey) {
-  // Update API key in secure storage
-  console.log(`🔄 Updated API key for app ${appId}`);
+  try {
+    await prisma.apiKey.updateMany({
+      where: { 
+        appId: appId,
+        isActive: true
+      },
+      data: {
+        apiKey: newKey,
+        updatedAt: new Date()
+      }
+    });
+    
+    console.log(`🔄 Updated API key for app ${appId}`);
+  } catch (error) {
+    console.error('Failed to update API key:', error);
+    throw error;
+  }
 }
 
 async function revokeApiKey(appId) {
-  // Mark API key as revoked in storage
-  console.log(`❌ Revoked API key for app ${appId}`);
+  try {
+    await prisma.apiKey.updateMany({
+      where: { 
+        appId: appId,
+        isActive: true
+      },
+      data: {
+        isActive: false,
+        updatedAt: new Date()
+      }
+    });
+    
+    console.log(`❌ Revoked API key for app ${appId}`);
+  } catch (error) {
+    console.error('Failed to revoke API key:', error);
+    throw error;
+  }
 }
 
 module.exports = router;

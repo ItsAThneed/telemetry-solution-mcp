@@ -44,6 +44,7 @@ model App {
 
   // Relations
   iauCombinations IauCombination[]
+  apiKeys         ApiKey[]
 
   @@map("apps")
 }
@@ -151,6 +152,27 @@ model UserFeedback {
   session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@map("user_feedback")
+}
+
+// API Keys table - secure storage of API keys for applications
+model ApiKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  appId        String    @map("app_id") @db.Uuid
+  apiKey       String    @unique @map("api_key") @db.VarChar(128)
+  contactEmail String    @map("contact_email") @db.VarChar(255)
+  description  String?   @db.Text
+  permissions  Json      @default("[\"write\"]") // Array of permissions
+  rateLimit    Int       @default(1000) @map("rate_limit") // Requests per hour
+  ipWhitelist  Json      @default("[]") @map("ip_whitelist") // Array of allowed IPs
+  isActive     Boolean   @default(true) @map("is_active")
+  lastUsed     DateTime? @map("last_used")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  app App @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@map("api_keys")
 }
 
 // Enum for user feedback categories
