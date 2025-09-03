@@ -51,7 +51,9 @@ class SessionService {
       }
     });
 
-    console.log(`⏰ Session ${sessionId} extended to ${newEnd.toISOString()}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`⏰ Session ${sessionId} extended to ${newEnd.toISOString()}`);
+    }
     return updatedSession;
   }
 
@@ -104,7 +106,9 @@ class SessionService {
       });
 
       if (!securityValidation.valid) {
-        console.warn(`🔒 Security validation failed for session ${sessionId}: ${securityValidation.reason}`);
+        if (process.env.NODE_ENV === 'development') {
+          console.warn(`🔒 Security validation failed for session ${sessionId}: ${securityValidation.reason}`);
+        }
         return {
           valid: false,
           error: {
@@ -117,7 +121,9 @@ class SessionService {
       }
     } else {
       // For backward compatibility, warn about missing security data
-      console.warn(`⚠️  Session ${sessionId} accessed without security token - consider upgrading client`);
+      if (process.env.NODE_ENV === 'development') {
+        console.warn(`⚠️  Session ${sessionId} accessed without security token - consider upgrading client`);
+      }
     }
 
     // Check if session is still valid
@@ -160,7 +166,9 @@ class SessionService {
       }
     });
 
-    console.log(`⏱️ Session ${sessionId} closed due to timeout (last activity: ${session.lastActivity})`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`⏱️ Session ${sessionId} closed due to timeout (last activity: ${session.lastActivity})`);
+    }
   }
 
   /**
@@ -203,7 +211,9 @@ class SessionService {
       }
     });
 
-    console.log(`🚀 New session created: ${session.id} (expires: ${sessionEnd.toISOString()}, token: ${securityData.sessionToken.substring(0, 8)}...)`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🚀 New session created: ${session.id} (expires: ${sessionEnd.toISOString()}, token: ${securityData.sessionToken.substring(0, 8)}...)`);
+    }
     
     // Return session with token for client
     return {
@@ -233,7 +243,9 @@ class SessionService {
     // Create new session with security tokens
     const newSession = await this.createSession(iauId, identity, appVersion);
 
-    console.log(`🔄 Session ${expiredSessionId} replaced with ${newSession.id}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🔄 Session ${expiredSessionId} replaced with ${newSession.id}`);
+    }
 
     return {
       new_session: newSession,
@@ -266,7 +278,9 @@ class SessionService {
 
     const durationMs = now.getTime() - session.sessionStart.getTime();
 
-    console.log(`🛑 Session ${sessionId} explicitly closed (duration: ${durationMs}ms)`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🛑 Session ${sessionId} explicitly closed (duration: ${durationMs}ms)`);
+    }
 
     return {
       session: updatedSession,

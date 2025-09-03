@@ -45,8 +45,10 @@ const authMiddleware = (req, res, next) => {
 
     // Validate API key
     if (!isValidApiKey(providedApiKey)) {
-      // Log authentication attempt for security monitoring
-      console.warn(`🔒 Invalid API key attempt from IP: ${req.ip}, User-Agent: ${req.get('User-Agent')}`);
+      // Security monitoring in development only
+      if (process.env.NODE_ENV === 'development') {
+        console.warn(`🔒 Invalid API key attempt from IP: ${req.ip}, User-Agent: ${req.get('User-Agent')}`);
+      }
       
       return res.status(401).json({
         success: false,
@@ -95,7 +97,9 @@ function isValidApiKey(apiKey) {
   const validApiKeys = getValidApiKeys();
   
   if (validApiKeys.length === 0) {
-    console.warn('⚠️  No API keys configured - all requests will be rejected');
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('⚠️  No API keys configured - all requests will be rejected');
+    }
     return false;
   }
 

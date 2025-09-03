@@ -35,7 +35,9 @@ const adminAuth = (req, res, next) => {
   
   // Check against admin API key
   if (token !== process.env.ADMIN_API_KEY) {
-    console.warn(`🔒 Invalid admin API key attempt from IP: ${req.ip}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.warn(`🔒 Invalid admin API key attempt from IP: ${req.ip}`);
+    }
     return res.status(401).json({
       success: false,
       error: 'Invalid admin credentials',
@@ -110,7 +112,9 @@ router.post('/apps/register', [
     ip_whitelist = []
   } = req.body;
   
-  console.log(`📝 Registering new app: ${app_name} (${contact_email})`);
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`📝 Registering new app: ${app_name} (${contact_email})`);
+  }
   
   // Ensure fresh Prisma client
   if (!prisma) {
@@ -153,7 +157,9 @@ router.post('/apps/register', [
     ip_whitelist
   });
   
-  console.log(`✅ App registered: ${app_name} (ID: ${app.id})`);
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`✅ App registered: ${app_name} (ID: ${app.id})`);
+  }
   
   res.status(201).json({
     success: true,
@@ -258,7 +264,9 @@ router.get('/apps/:app_id/api-key', adminAuth, asyncErrorHandler(async (req, res
     });
   }
   
-  console.log(`🔍 Admin retrieved API key for app: ${app.appName}`);
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`🔍 Admin retrieved API key for app: ${app.appName}`);
+  }
   
   res.json({
     success: true,
@@ -301,7 +309,9 @@ router.post('/apps/:app_id/rotate-key', adminAuth, asyncErrorHandler(async (req,
   // Update API key record
   await updateApiKey(app_id, newApiKey);
   
-  console.log(`🔄 API key rotated for app: ${app.appName}`);
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`🔄 API key rotated for app: ${app.appName}`);
+  }
   
   res.json({
     success: true,
@@ -337,7 +347,9 @@ router.delete('/apps/:app_id/revoke', adminAuth, asyncErrorHandler(async (req, r
   // Revoke API key
   await revokeApiKey(app_id);
   
-  console.log(`❌ Access revoked for app: ${app.appName}`);
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`❌ Access revoked for app: ${app.appName}`);
+  }
   
   res.json({
     success: true,
@@ -385,7 +397,9 @@ async function createApiKeyRecord(keyData) {
       VALUES (gen_random_uuid(), ${keyData.app_id}::uuid, ${keyData.api_key}, ${keyData.contact_email}, ${keyData.description}, ${JSON.stringify(keyData.permissions)}::jsonb, ${keyData.rate_limit}, ${JSON.stringify(keyData.ip_whitelist)}::jsonb, NOW(), NOW())
     `;
     
-    console.log(`🔑 Created API key record for app ${keyData.app_id}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🔑 Created API key record for app ${keyData.app_id}`);
+    }
     return { id: 'generated', ...keyData };
   } catch (error) {
     console.error('Failed to create API key record:', error);
@@ -443,7 +457,9 @@ async function updateApiKey(appId, newKey) {
       WHERE app_id = ${appId}::uuid AND is_active = true
     `;
     
-    console.log(`🔄 Updated API key for app ${appId}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`🔄 Updated API key for app ${appId}`);
+    }
   } catch (error) {
     console.error('Failed to update API key:', error);
     throw error;
@@ -464,7 +480,9 @@ async function revokeApiKey(appId) {
       WHERE app_id = ${appId}::uuid AND is_active = true
     `;
     
-    console.log(`❌ Revoked API key for app ${appId}`);
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`❌ Revoked API key for app ${appId}`);
+    }
   } catch (error) {
     console.error('Failed to revoke API key:', error);
     throw error;

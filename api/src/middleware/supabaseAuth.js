@@ -52,7 +52,9 @@ const supabaseAuthMiddleware = async (req, res, next) => {
     const { data: { user }, error } = await supabase.auth.getUser(accessToken);
     
     if (error || !user) {
-      console.warn(`🔒 Invalid Supabase token from IP: ${req.ip}, Error: ${error?.message || 'Unknown'}`);
+      if (process.env.NODE_ENV === 'development') {
+        console.warn(`🔒 Invalid Supabase token from IP: ${req.ip}, Error: ${error?.message || 'Unknown'}`);
+      }
       
       return res.status(401).json({
         success: false,

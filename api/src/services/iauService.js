@@ -59,7 +59,9 @@ class IAUService {
           identity = await tx.identity.create({
             data: { hardwareSignature }
           });
-          console.log(`📱 Created new identity: ${identity.id}`);
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`📱 Created new identity: ${identity.id}`);
+          }
         }
         
         // Step 2: Find or create App
@@ -71,7 +73,9 @@ class IAUService {
           app = await tx.app.create({
             data: { appName }
           });
-          console.log(`📲 Created new app: ${app.appName} (${app.id})`);
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`📲 Created new app: ${app.appName} (${app.id})`);
+          }
         }
         
         // Step 3: Handle User if provided
@@ -85,7 +89,9 @@ class IAUService {
             user = await tx.user.create({
               data: { externalId: userId }
             });
-            console.log(`👤 Created new user: ${user.externalId} (${user.id})`);
+            if (process.env.NODE_ENV === 'development') {
+              console.log(`👤 Created new user: ${user.externalId} (${user.id})`);
+            }
           }
         }
         
@@ -174,7 +180,9 @@ class IAUService {
         }
       });
       
-      console.log(`🔄 Updated IAU version: ${existingIAU.id} -> ${appVersion}`);
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`🔄 Updated IAU version: ${existingIAU.id} -> ${appVersion}`);
+      }
       return updatedIAU;
     }
     
