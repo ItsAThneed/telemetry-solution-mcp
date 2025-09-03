@@ -431,6 +431,29 @@ Retrieve all registered applications.
 
 **Endpoint:** `GET /api/v1/admin/apps`
 
+### Get API Key
+
+Retrieve the full API key for a specific application (admin only).
+
+**Endpoint:** `GET /api/v1/admin/apps/{app_id}/api-key`
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "app_id": "uuid",
+    "app_name": "string",
+    "api_key": "full_api_key_string",
+    "contact_email": "string",
+    "permissions": ["write"],
+    "rate_limit": 1000,
+    "created_at": "2025-09-03T21:34:36.897Z",
+    "last_used": null
+  }
+}
+```
+
 ### Rotate API Key
 
 Generate a new API key for an application.

@@ -40,6 +40,7 @@ const Settings = () => {
   // API Key Management State
   const [apiKeys, setApiKeys] = useState([]);
   const [loadingKeys, setLoadingKeys] = useState(false);
+  const [copyingKey, setCopyingKey] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newAppName, setNewAppName] = useState('');
   const [newAppEmail, setNewAppEmail] = useState('');
@@ -128,7 +129,7 @@ const Settings = () => {
       
       if (response.ok) {
         // Show success and refresh the list
-        alert(`API Key created successfully!\n\nAPI Key: ${data.data.api_key}\n\nPlease copy this key now - it won't be shown again!`);
+        alert(`API Key created successfully for "${data.data.app_name}"!\n\nUse the "Copy API Key" button in the table to retrieve it.`);
         setShowCreateModal(false);
         setNewAppName('');
         setNewAppEmail('');
@@ -154,6 +155,34 @@ const Settings = () => {
     navigator.clipboard.writeText(text).then(() => {
       // Could show a toast notification here
     });
+  };
+
+  const copyApiKey = async (appId) => {
+    setCopyingKey(true);
+    try {
+      const response = await fetch(`http://localhost:3001/api/v1/admin/apps/${appId}/api-key`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${adminApiKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json();
+      
+      if (response.ok && data.success) {
+        await navigator.clipboard.writeText(data.data.api_key);
+        // Could show success notification here
+      } else {
+        console.error('Failed to retrieve API key:', data.error);
+        alert('Failed to retrieve API key: ' + (data.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error copying API key:', error);
+      alert('Error copying API key: ' + error.message);
+    } finally {
+      setCopyingKey(false);
+    }
   };
 
   return (
@@ -392,8 +421,14 @@ const Settings = () => {
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               {app.contact_email || '-'}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500">
-                              {app.api_key_masked || 'Hidden'}
+                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                              <button
+                                onClick={() => copyApiKey(app.id)}
+                                disabled={copyingKey}
+                                className="text-primary-600 hover:text-primary-900 font-medium disabled:opacity-50"
+                              >
+                                {copyingKey ? 'Copying...' : 'Copy API Key'}
+                              </button>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               {new Date(app.created).toLocaleDateString()}

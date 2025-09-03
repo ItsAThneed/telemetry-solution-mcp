@@ -7,14 +7,13 @@
 
 const express = require('express');
 const crypto = require('crypto');
-const { PrismaClient } = require('@prisma/client');
 const { asyncErrorHandler, createError } = require('../middleware/errorHandler');
 const { body, validationResult } = require('express-validator');
 
 const router = express.Router();
 
-// Use existing Prisma instance
-const prisma = global.prisma || new PrismaClient();
+// Dynamic import of fresh Prisma client to avoid cache issues
+let prisma;
 
 /**
  * Admin Authentication Middleware
@@ -113,6 +112,12 @@ router.post('/apps/register', [
   
   console.log(`📝 Registering new app: ${app_name} (${contact_email})`);
   
+  // Ensure fresh Prisma client
+  if (!prisma) {
+    const { PrismaClient } = require('@prisma/client');
+    prisma = new PrismaClient();
+  }
+  
   // Check if app already exists
   const existingApp = await prisma.app.findFirst({
     where: { appName: app_name }
@@ -175,6 +180,12 @@ router.post('/apps/register', [
  * List all registered applications.
  */
 router.get('/apps', adminAuth, asyncErrorHandler(async (req, res) => {
+  // Ensure fresh Prisma client
+  if (!prisma) {
+    const { PrismaClient } = require('@prisma/client');
+    prisma = new PrismaClient();
+  }
+  
   const apps = await prisma.app.findMany({
     include: {
       _count: {
@@ -207,6 +218,59 @@ router.get('/apps', adminAuth, asyncErrorHandler(async (req, res) => {
     data: {
       apps: appsWithKeys,
       total: apps.length
+    }
+  });
+}));
+
+/**
+ * GET /api/v1/admin/apps/:app_id/api-key
+ * 
+ * Retrieve the full API key for an application (admin only).
+ */
+router.get('/apps/:app_id/api-key', adminAuth, asyncErrorHandler(async (req, res) => {
+  const { app_id } = req.params;
+  
+  // Ensure fresh Prisma client
+  if (!prisma) {
+    const { PrismaClient } = require('@prisma/client');
+    prisma = new PrismaClient();
+  }
+  
+  const app = await prisma.app.findUnique({
+    where: { id: app_id }
+  });
+  
+  if (!app) {
+    return res.status(404).json({
+      success: false,
+      error: 'Application not found',
+      code: 'APP_NOT_FOUND'
+    });
+  }
+  
+  const keyInfo = await getApiKeyInfo(app_id);
+  
+  if (!keyInfo) {
+    return res.status(404).json({
+      success: false,
+      error: 'API key not found for this application',
+      code: 'API_KEY_NOT_FOUND'
+    });
+  }
+  
+  console.log(`🔍 Admin retrieved API key for app: ${app.appName}`);
+  
+  res.json({
+    success: true,
+    data: {
+      app_id: app_id,
+      app_name: app.appName,
+      api_key: keyInfo.api_key,
+      contact_email: keyInfo.contact_email,
+      permissions: keyInfo.permissions,
+      rate_limit: keyInfo.rate_limit,
+      created_at: keyInfo.created_at,
+      last_used: keyInfo.last_used
     }
   });
 }));
@@ -309,20 +373,20 @@ function maskApiKey(apiKey) {
  */
 async function createApiKeyRecord(keyData) {
   try {
-    const apiKeyRecord = await prisma.apiKey.create({
-      data: {
-        appId: keyData.app_id,
-        apiKey: keyData.api_key,
-        contactEmail: keyData.contact_email,
-        description: keyData.description,
-        permissions: keyData.permissions,
-        rateLimit: keyData.rate_limit,
-        ipWhitelist: keyData.ip_whitelist
-      }
-    });
+    // Ensure fresh Prisma client
+    if (!prisma) {
+      const { PrismaClient } = require('@prisma/client');
+      prisma = new PrismaClient();
+    }
+    
+    // Use raw SQL since Prisma client isn't recognizing ApiKey model
+    const result = await prisma.$executeRaw`
+      INSERT INTO api_keys (id, app_id, api_key, contact_email, description, permissions, rate_limit, ip_whitelist, created_at, updated_at)
+      VALUES (gen_random_uuid(), ${keyData.app_id}::uuid, ${keyData.api_key}, ${keyData.contact_email}, ${keyData.description}, ${JSON.stringify(keyData.permissions)}::jsonb, ${keyData.rate_limit}, ${JSON.stringify(keyData.ip_whitelist)}::jsonb, NOW(), NOW())
+    `;
     
     console.log(`🔑 Created API key record for app ${keyData.app_id}`);
-    return apiKeyRecord;
+    return { id: 'generated', ...keyData };
   } catch (error) {
     console.error('Failed to create API key record:', error);
     throw error;
@@ -331,35 +395,33 @@ async function createApiKeyRecord(keyData) {
 
 async function getApiKeyInfo(appId) {
   try {
-    const apiKeyRecord = await prisma.apiKey.findFirst({
-      where: { 
-        appId: appId,
-        isActive: true
-      },
-      select: {
-        id: true,
-        apiKey: true,
-        contactEmail: true,
-        description: true,
-        permissions: true,
-        rateLimit: true,
-        lastUsed: true,
-        createdAt: true
-      }
-    });
+    // Ensure fresh Prisma client
+    if (!prisma) {
+      const { PrismaClient } = require('@prisma/client');
+      prisma = new PrismaClient();
+    }
     
-    if (!apiKeyRecord) {
+    // Use raw SQL query
+    const apiKeyRecord = await prisma.$queryRaw`
+      SELECT id, api_key, contact_email, description, permissions, rate_limit, last_used, created_at
+      FROM api_keys 
+      WHERE app_id = ${appId}::uuid AND is_active = true
+      LIMIT 1
+    `;
+    
+    if (!apiKeyRecord || apiKeyRecord.length === 0) {
       return null;
     }
 
+    const record = apiKeyRecord[0];
     return {
-      api_key: apiKeyRecord.apiKey,
-      contact_email: apiKeyRecord.contactEmail,
-      description: apiKeyRecord.description,
-      permissions: apiKeyRecord.permissions,
-      rate_limit: apiKeyRecord.rateLimit,
-      last_used: apiKeyRecord.lastUsed,
-      created_at: apiKeyRecord.createdAt
+      api_key: record.api_key,
+      contact_email: record.contact_email,
+      description: record.description,
+      permissions: record.permissions,
+      rate_limit: record.rate_limit,
+      last_used: record.last_used,
+      created_at: record.created_at
     };
   } catch (error) {
     console.error('Failed to get API key info:', error);
@@ -369,16 +431,17 @@ async function getApiKeyInfo(appId) {
 
 async function updateApiKey(appId, newKey) {
   try {
-    await prisma.apiKey.updateMany({
-      where: { 
-        appId: appId,
-        isActive: true
-      },
-      data: {
-        apiKey: newKey,
-        updatedAt: new Date()
-      }
-    });
+    // Ensure fresh Prisma client
+    if (!prisma) {
+      const { PrismaClient } = require('@prisma/client');
+      prisma = new PrismaClient();
+    }
+    
+    await prisma.$executeRaw`
+      UPDATE api_keys 
+      SET api_key = ${newKey}, updated_at = NOW()
+      WHERE app_id = ${appId}::uuid AND is_active = true
+    `;
     
     console.log(`🔄 Updated API key for app ${appId}`);
   } catch (error) {
@@ -389,16 +452,17 @@ async function updateApiKey(appId, newKey) {
 
 async function revokeApiKey(appId) {
   try {
-    await prisma.apiKey.updateMany({
-      where: { 
-        appId: appId,
-        isActive: true
-      },
-      data: {
-        isActive: false,
-        updatedAt: new Date()
-      }
-    });
+    // Ensure fresh Prisma client
+    if (!prisma) {
+      const { PrismaClient } = require('@prisma/client');
+      prisma = new PrismaClient();
+    }
+    
+    await prisma.$executeRaw`
+      UPDATE api_keys 
+      SET is_active = false, updated_at = NOW()
+      WHERE app_id = ${appId}::uuid AND is_active = true
+    `;
     
     console.log(`❌ Revoked API key for app ${appId}`);
   } catch (error) {

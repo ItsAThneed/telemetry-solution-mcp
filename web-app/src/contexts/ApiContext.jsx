@@ -202,6 +202,10 @@ export const ApiProvider = ({ children }) => {
       return apiCall('/admin/apps');
     },
 
+    getApiKey: (appId) => {
+      return apiCall(`/admin/apps/${appId}/api-key`);
+    },
+
     registerApp: (data) => {
       return apiCall('/admin/apps/register', {
         method: 'POST',

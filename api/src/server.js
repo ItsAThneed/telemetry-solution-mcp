@@ -33,6 +33,7 @@ const actionRoutes = require('./routes/actions');
 const errorRoutes = require('./routes/errors');
 const analyticsRoutes = require('./routes/analytics');
 const dashboardAnalyticsRoutes = require('./routes/dashboardAnalytics');
+const adminRoutes = require('./routes/admin');
 
 /**
  * Security Middleware Configuration
@@ -109,6 +110,11 @@ app.get('/health', (req, res) => {
  * Dashboard Routes (Supabase authentication for UI)
  */
 app.use('/api/v1/dashboard/analytics', supabaseAuthMiddleware, dashboardAnalyticsRoutes);
+
+/**
+ * Admin Routes (Admin API key authentication for app management)
+ */
+app.use('/api/v1/admin', adminRoutes);
 
 /**
  * API Routes (API key authentication for telemetry collection)

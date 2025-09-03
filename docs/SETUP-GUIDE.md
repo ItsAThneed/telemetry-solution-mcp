@@ -115,7 +115,7 @@ npm run dev
    - **Contact Email**: Developer email
    - **Description**: Optional description
 9. Click **Create API Key**
-10. **IMPORTANT**: Copy the displayed API key immediately - it won't be shown again!
+10. The API key is created successfully. You can copy it anytime using the "Copy API Key" button in the management table.
 
 ### Option B: Using cURL
 
@@ -152,6 +152,21 @@ npm run register-app
 ```
 
 Follow the interactive prompts.
+
+### Retrieving Existing API Keys
+
+If you need to retrieve an API key that was created previously:
+
+1. Go to **Settings** page in the web dashboard
+2. Enter your admin API key in the **Admin API Key** field
+3. In the applications table, click the **"Copy API Key"** button next to the desired application
+4. The full API key will be copied to your clipboard
+
+**API Endpoint:**
+```bash
+GET /api/v1/admin/apps/{app_id}/api-key
+Authorization: Bearer YOUR_ADMIN_API_KEY
+```
 
 ## Step 5: Use Your Application API Key
 

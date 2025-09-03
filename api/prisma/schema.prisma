@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
   output   = "../node_modules/.prisma/client"
@@ -11,149 +8,137 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Users table - stores unique users across all apps
 model User {
-  id         String   @id @default(uuid()) @db.Uuid
-  externalId String   @unique @map("external_id") // App-provided user identification
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
-
-  // Relations
+  id              String           @id @default(uuid()) @db.Uuid
+  externalId      String           @unique @map("external_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
   iauCombinations IauCombination[]
 
   @@map("users")
 }
 
-// Identities table - hardware-based signatures
 model Identity {
-  id                String   @id @default(uuid()) @db.Uuid
-  hardwareSignature String   @unique @map("hardware_signature") @db.VarChar(500)
-  createdAt         DateTime @default(now()) @map("created_at")
-
-  // Relations
-  iauCombinations IauCombination[]
+  id                String           @id @default(uuid()) @db.Uuid
+  hardwareSignature String           @unique @map("hardware_signature") @db.VarChar(500)
+  createdAt         DateTime         @default(now()) @map("created_at")
+  iauCombinations   IauCombination[]
 
   @@map("identities")
 }
 
-// Apps table - registered applications
 model App {
-  id        String   @id @default(uuid()) @db.Uuid
-  appName   String   @map("app_name") @db.VarChar(255)
-  createdAt DateTime @default(now()) @map("created_at")
-
-  // Relations
+  id              String           @id @default(uuid()) @db.Uuid
+  appName         String           @map("app_name") @db.VarChar(255)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  apiKeys         ApiKey[]         @relation("AppApiKeys")
   iauCombinations IauCombination[]
 
   @@map("apps")
 }
 
-// IAU (Identity-App-User) Combinations - core business logic table
 model IauCombination {
-  id             String   @id @default(uuid()) @db.Uuid
-  identityId     String   @map("identity_id") @db.Uuid
-  appId          String   @map("app_id") @db.Uuid
-  userId         String?  @map("user_id") @db.Uuid // Optional user
-  currentVersion String?  @map("current_version") @db.VarChar(100) // Latest app version
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id                String             @id @default(uuid()) @db.Uuid
+  identityId        String             @map("identity_id") @db.Uuid
+  appId             String             @map("app_id") @db.Uuid
+  userId            String?            @map("user_id") @db.Uuid
+  currentVersion    String?            @map("current_version") @db.VarChar(100)
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  actions           Action[]
+  applicationErrors ApplicationError[]
+  app               App                @relation(fields: [appId], references: [id], onDelete: Cascade)
+  identity          Identity           @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  user              User?              @relation(fields: [userId], references: [id])
+  sessions          Session[]
+  userFeedback      UserFeedback[]
 
-  // Relations
-  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  app      App      @relation(fields: [appId], references: [id], onDelete: Cascade)
-  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  // Reverse relations
-  sessions           Session[]
-  actions            Action[]
-  applicationErrors  ApplicationError[]
-  userFeedback       UserFeedback[]
-
-  // Unique constraint - only one record per Identity+App+User combination
   @@unique([identityId, appId, userId])
   @@map("iau_combinations")
 }
 
-// Sessions table - tracks app usage sessions
 model Session {
-  id           String   @id @default(uuid()) @db.Uuid
-  iauId        String   @map("iau_id") @db.Uuid
-  sessionStart DateTime @map("session_start") // Server-side timestamp
-  sessionEnd   DateTime @map("session_end") // Always populated - explicit close or timeout
-  lastActivity DateTime @default(now()) @map("last_activity") // Updated on telemetry activity
-  endReason    String?  @map("end_reason") @db.VarChar(50) // How session ended
-  appVersion   String?  @map("app_version") @db.VarChar(100) // Version used in this session
-  
-  // Security: Session token for identity binding
-  sessionToken     String  @map("session_token") @db.VarChar(128) // HMAC token binding session to device identity
-  tokenSalt        String  @map("token_salt") @db.VarChar(32) // Random salt for token generation
-  identityHash     String  @map("identity_hash") @db.VarChar(128) // Hash of device identity for validation
-  
-  createdAt    DateTime @default(now()) @map("created_at")
-
-  // Relations
-  iauCombination IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
-
-  // Reverse relations
+  id                String             @id @default(uuid()) @db.Uuid
+  iauId             String             @map("iau_id") @db.Uuid
+  sessionStart      DateTime           @map("session_start")
+  sessionEnd        DateTime           @map("session_end")
+  lastActivity      DateTime           @default(now()) @map("last_activity")
+  endReason         String?            @map("end_reason") @db.VarChar(50)
+  appVersion        String?            @map("app_version") @db.VarChar(100)
+  sessionToken      String             @map("session_token") @db.VarChar(128)
+  tokenSalt         String             @map("token_salt") @db.VarChar(32)
+  identityHash      String             @map("identity_hash") @db.VarChar(128)
+  createdAt         DateTime           @default(now()) @map("created_at")
   actions           Action[]
   applicationErrors ApplicationError[]
+  iauCombination    IauCombination     @relation(fields: [iauId], references: [id], onDelete: Cascade)
   userFeedback      UserFeedback[]
 
   @@map("sessions")
 }
 
-// Actions table - flexible action logging
 model Action {
-  id              String    @id @default(uuid()) @db.Uuid
-  iauId           String    @map("iau_id") @db.Uuid
-  sessionId       String    @map("session_id") @db.Uuid
-  category        String    @db.VarChar(100) // Required: "Error", "Searched", "Button Press"
-  subcategory     String?   @db.VarChar(255) // Optional additional differentiation
-  dataType        String?   @map("data_type") @db.VarChar(50) // "text", "integer", "boolean"
-  dataValue       String?   @map("data_value") @db.Text // Flexible data storage
-  dataDescription String?   @map("data_description") @db.Text // Description of data
-  timestamp       DateTime  @default(now()) // Server-side timestamp
-
-  // Relations
-  iauCombination IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
-  session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id              String         @id @default(uuid()) @db.Uuid
+  iauId           String         @map("iau_id") @db.Uuid
+  sessionId       String         @map("session_id") @db.Uuid
+  category        String         @db.VarChar(100)
+  subcategory     String?        @db.VarChar(255)
+  dataType        String?        @map("data_type") @db.VarChar(50)
+  dataValue       String?        @map("data_value")
+  dataDescription String?        @map("data_description")
+  timestamp       DateTime       @default(now())
+  iauCombination  IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
+  session         Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@map("actions")
 }
 
-// Application Errors table - system errors from applications
 model ApplicationError {
-  id               String   @id @default(uuid()) @db.Uuid
-  iauId            String   @map("iau_id") @db.Uuid
-  sessionId        String   @map("session_id") @db.Uuid
-  errorDescription String   @map("error_description") @db.Text // The specific error thrown
-  supportingData   String?  @map("supporting_data") @db.Text // Trace logs, code location, etc.
-  timestamp        DateTime @default(now()) // Server-side timestamp
-
-  // Relations
-  iauCombination IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
-  session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id               String         @id @default(uuid()) @db.Uuid
+  iauId            String         @map("iau_id") @db.Uuid
+  sessionId        String         @map("session_id") @db.Uuid
+  errorDescription String         @map("error_description")
+  supportingData   String?        @map("supporting_data")
+  timestamp        DateTime       @default(now())
+  iauCombination   IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
+  session          Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@map("application_errors")
 }
 
-// User Feedback table - user-submitted feedback and error reports
 model UserFeedback {
-  id          String                @id @default(uuid()) @db.Uuid
-  iauId       String                @map("iau_id") @db.Uuid
-  sessionId   String                @map("session_id") @db.Uuid
-  category    UserFeedbackCategory  // "Feedback" or "Error"
-  description String                @db.Text // User-provided text (required)
-  timestamp   DateTime              @default(now()) // Server-side timestamp
-
-  // Relations
-  iauCombination IauCombination @relation(fields: [iauId], references: [id], onDelete: Cascade)
-  session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id             String               @id @default(uuid()) @db.Uuid
+  iauId          String               @map("iau_id") @db.Uuid
+  sessionId      String               @map("session_id") @db.Uuid
+  category       UserFeedbackCategory
+  description    String
+  timestamp      DateTime             @default(now())
+  iauCombination IauCombination       @relation(fields: [iauId], references: [id], onDelete: Cascade)
+  session        Session              @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@map("user_feedback")
 }
 
-// Enum for user feedback categories
+model ApiKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  appId        String    @map("app_id") @db.Uuid
+  apiKey       String    @unique @map("api_key") @db.VarChar(128)
+  contactEmail String    @map("contact_email") @db.VarChar(255)
+  description  String?
+  permissions  Json      @default("[\"write\"]")
+  rateLimit    Int       @default(1000) @map("rate_limit")
+  ipWhitelist  Json      @default("[]") @map("ip_whitelist")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastUsed     DateTime? @map("last_used")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  app          App       @relation("AppApiKeys", fields: [appId], references: [id], onDelete: Cascade)
+
+  @@index([appId], map: "idx_api_keys_app_id")
+  @@index([apiKey], map: "idx_api_keys_key")
+  @@map("api_keys")
+}
+
 enum UserFeedbackCategory {
   Feedback
   Error
